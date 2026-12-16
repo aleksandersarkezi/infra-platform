@@ -94,3 +94,23 @@ run "rejects_invalid_project_name" {
 
   expect_failures = [var.project_name]
 }
+
+run "rejects_invalid_ssh_cidr" {
+  command = plan
+
+  variables {
+    ssh_allowed_cidrs = ["not-a-cidr"]
+  }
+
+  expect_failures = [var.ssh_allowed_cidrs]
+}
+
+run "rejects_root_as_admin_user" {
+  command = plan
+
+  variables {
+    admin_user = "root"
+  }
+
+  expect_failures = [var.admin_user]
+}

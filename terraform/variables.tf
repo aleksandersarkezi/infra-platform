@@ -18,7 +18,7 @@ variable "location" {
 }
 
 variable "server_type" {
-  description = "Hetzner server type. cx23 = 2 vCPU / 4 GB RAM / 40 GB disk."
+  description = "Hetzner server type. cx23 = 2 vCPU / 4 GB / 40 GB (x86). If unavailable, cpx22 (x86) or cax11 (ARM) work too."
   type        = string
   default     = "cx23"
 }
@@ -47,6 +47,11 @@ variable "admin_user" {
   description = "Non-root sudo user created by cloud-init; Ansible connects as this user."
   type        = string
   default     = "deploy"
+
+  validation {
+    condition     = can(regex("^[a-z_][a-z0-9_-]{0,31}$", var.admin_user)) && var.admin_user != "root"
+    error_message = "admin_user must be a valid, non-root Linux user name."
+  }
 }
 
 variable "ssh_public_key" {
@@ -65,6 +70,11 @@ variable "ssh_allowed_cidrs" {
   description = "Source CIDRs allowed to reach SSH. Narrow this to your own IP if you can."
   type        = list(string)
   default     = ["0.0.0.0/0", "::/0"]
+
+  validation {
+    condition     = length(var.ssh_allowed_cidrs) > 0 && alltrue([for c in var.ssh_allowed_cidrs : can(cidrhost(c, 0))])
+    error_message = "ssh_allowed_cidrs must be a non-empty list of valid CIDRs, e.g. 203.0.113.10/32."
+  }
 }
 
 # --- DNS --------------------------------------------------------------------

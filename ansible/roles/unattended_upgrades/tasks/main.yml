@@ -26,6 +26,7 @@
   ansible.builtin.systemd_service:
     name: "{{ item }}"
     enabled: true
+    masked: false
     state: started
   loop:
     - apt-daily.timer

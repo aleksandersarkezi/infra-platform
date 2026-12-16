@@ -1,5 +1,6 @@
 ---
 common_timezone: Etc/UTC
+common_set_hostname: true
 common_packages:
   - ca-certificates
   - curl

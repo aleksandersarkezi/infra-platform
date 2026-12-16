@@ -31,6 +31,8 @@
   loop: "{{ users_removed }}"
   when: item != admin_user
 
+# Accounts have no password (SSH keys only), so sudo cannot ask for one.
+# Access control is the SSH key plus AllowUsers.
 - name: Allow passwordless sudo for the sudo group
   ansible.builtin.copy:
     dest: /etc/sudoers.d/90-sudo-group

@@ -5,7 +5,7 @@
 
 A production-style web server built entirely from code. **Terraform** creates a VPS on Hetzner Cloud, a firewall and Cloudflare DNS records. **Ansible** then hardens and configures it: SSH, users, automatic security updates, fail2ban, Docker and Caddy as an HTTPS reverse proxy.
 
-One `terraform apply` plus one `ansible-playbook` takes you from nothing to a hardened server with HTTPS in about five minutes. Running the playbook again changes nothing, and CI proves it.
+One `terraform apply` plus one `ansible-playbook` takes you from nothing to a hardened server with HTTPS. Running the playbook again changes nothing, and CI checks that on every change.
 
 This is the foundation layer of my DevOps portfolio. Monitoring and backups are planned as the next layers (see [Roadmap](#roadmap)).
 
@@ -47,7 +47,7 @@ flowchart LR
 
 | Layer | Tool | Details |
 |---|---|---|
-| Server | Terraform `hcloud` | `cx23` (2 vCPU, 4 GB), Ubuntu 24.04, IPv4 + IPv6, optional backups and delete protection |
+| Server | Terraform `hcloud` | `cx23` (2 vCPU, 4 GB; `cpx22` or ARM `cax11` also work), Ubuntu 24.04, IPv4 + IPv6, optional backups and delete protection |
 | Firewall | Terraform `hcloud` | Cloud firewall allowing only SSH (restrictable to your IP), HTTP, HTTPS, HTTP/3, ICMP |
 | DNS | Terraform `cloudflare` v5 | A + AAAA records for every name in `dns_names`, optional Cloudflare proxy |
 | Base OS | Ansible `common` | Packages, timezone, hostname, kernel sysctl hardening, swap file |
@@ -65,6 +65,7 @@ flowchart LR
 - **Terraform writes the inventory.** No copy-pasting IP addresses: `terraform apply` generates `ansible/inventory/hosts.yml`.
 - **Tokens only in environment variables.** Nothing secret lives in the repo or in `*.tfvars`. `.gitignore` excludes state, tfvars and the generated inventory.
 - **One shared Docker network (`proxy`).** Any future stack (Grafana, an app) joins it and gets HTTPS by adding one entry to `caddy_sites`. No ports are published except Caddy's.
+- **`docker` group is root-equivalent.** Only the admin user is added to it (`docker_users`); add others deliberately.
 - **Lock-out protection.** The SSH role asserts that the admin user is in `AllowUsers` and validates `sshd -t` before restarting.
 
 ## Repository layout
@@ -114,8 +115,8 @@ ansible/
    ```bash
    cd ../ansible
    ansible-galaxy collection install -r requirements.yml
-   ansible-playbook site.yml --check --diff   # dry run
    ansible-playbook site.yml
+   ansible-playbook site.yml --check --diff   # later: preview changes before applying
    ```
 
 4. Open `https://infra.<your-domain>`: Caddy has already obtained a certificate.
@@ -137,11 +138,11 @@ The plan job needs a remote backend (otherwise every plan is "create everything"
 
 | Item | Monthly |
 |---|---|
-| Hetzner `cx23` | about €4–5 |
+| Hetzner `cx23` incl. IPv4 | about €6 + VAT (after the June 2026 price change) |
 | Hetzner backups (optional) | +20% of server price |
 | Cloudflare DNS | free |
 
-Prices change; check [hetzner.com/cloud](https://www.hetzner.com/cloud) for current numbers.
+Prices and availability change: Hetzner has at times paused new orders of the cost-optimized (CX/CAX) line. Check [hetzner.com/cloud](https://www.hetzner.com/cloud) and set `server_type` accordingly.
 
 ## Roadmap
 

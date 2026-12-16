@@ -6,6 +6,11 @@
     fail_msg: "{{ admin_user }} must be in ssh_hardening_allow_users or SSH access is lost."
     quiet: true
 
+- name: Ensure OpenSSH server is installed
+  ansible.builtin.apt:
+    name: openssh-server
+    state: present
+
 - name: Install hardened sshd drop-in
   ansible.builtin.template:
     src: 01-hardening.conf.j2
@@ -26,5 +31,5 @@
       [ "$before" = "$after" ] && echo unchanged || echo changed
     executable: /bin/bash
   register: ssh_hardening_moduli
-  changed_when: "'changed' in ssh_hardening_moduli.stdout"
+  changed_when: "'changed' in (ssh_hardening_moduli.stdout | default(''))"
   notify: Validate and restart ssh

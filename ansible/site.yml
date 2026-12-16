@@ -15,14 +15,15 @@
       tags: [users]
     - role: ssh_hardening
       tags: [ssh]
-    - role: unattended_upgrades
-      tags: [updates]
     - role: fail2ban
       tags: [fail2ban]
     - role: docker
       tags: [docker]
     - role: caddy
       tags: [caddy]
+    # Last, so a background apt run can't hold the dpkg lock mid-play.
+    - role: unattended_upgrades
+      tags: [updates]
     # Planned extensions (see README "Roadmap"):
     # - role: monitoring   # node_exporter, cAdvisor, Prometheus, Grafana, Loki
     #   tags: [monitoring]
