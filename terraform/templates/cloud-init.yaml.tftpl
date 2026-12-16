@@ -1,0 +1,18 @@
+#cloud-config
+# Bootstrap only. Hardening and services are handled by Ansible.
+users:
+  - name: ${admin_user}
+    groups: [sudo]
+    shell: /bin/bash
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    lock_passwd: true
+    ssh_authorized_keys:
+      - ${ssh_public_key}
+
+disable_root: true
+ssh_pwauth: false
+
+package_update: true
+packages:
+  - python3
+  - python3-apt

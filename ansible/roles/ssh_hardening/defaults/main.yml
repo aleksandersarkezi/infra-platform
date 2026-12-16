@@ -1,0 +1,19 @@
+---
+ssh_hardening_allow_users: ["{{ admin_user }}"]
+ssh_hardening_max_auth_tries: 3
+ssh_hardening_login_grace_time: 30
+ssh_hardening_client_alive_interval: 300
+ssh_hardening_client_alive_count_max: 2
+# Keep "local" so you can tunnel to internal dashboards (ssh -L), "no" to forbid.
+ssh_hardening_allow_tcp_forwarding: "local"
+ssh_hardening_kex_algorithms:
+  - sntrup761x25519-sha512@openssh.com
+  - curve25519-sha256
+  - curve25519-sha256@libssh.org
+ssh_hardening_ciphers:
+  - chacha20-poly1305@openssh.com
+  - aes256-gcm@openssh.com
+  - aes128-gcm@openssh.com
+ssh_hardening_macs:
+  - hmac-sha2-512-etm@openssh.com
+  - hmac-sha2-256-etm@openssh.com

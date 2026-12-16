@@ -1,0 +1,18 @@
+---
+docker_packages:
+  - docker-ce
+  - docker-ce-cli
+  - containerd.io
+  - docker-buildx-plugin
+  - docker-compose-plugin
+docker_users: []
+# Shared network that Caddy and every app stack join, so Caddy can reach
+# containers by name without publishing their ports on the host.
+docker_proxy_network: proxy
+docker_log_max_size: 10m
+docker_log_max_file: 3
+# Engine metrics for Prometheus (monitoring roadmap). Bound to localhost only.
+docker_metrics_addr: "127.0.0.1:9323"
+docker_arch_map:
+  x86_64: amd64
+  aarch64: arm64

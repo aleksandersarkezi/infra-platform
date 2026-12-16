@@ -1,0 +1,9 @@
+---
+# - name: alice
+#   groups: [sudo]
+#   shell: /bin/bash
+#   ssh_keys: ["ssh-ed25519 AAAA..."]
+users_list: []
+# Names of accounts to delete (home directories are removed too).
+users_removed: []
+users_default_shell: /bin/bash

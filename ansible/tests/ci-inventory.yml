@@ -1,0 +1,14 @@
+---
+# Used by the "converge" CI job: applies site.yml to the GitHub Actions
+# runner itself (a throwaway Ubuntu 24.04 VM), then applies it again to prove
+# idempotence.
+all:
+  hosts:
+    ci-runner:
+      ansible_connection: local
+      ansible_python_interpreter: /usr/bin/python3
+      ansible_user: runner
+      server_fqdns: []
+      caddy_sites:
+        - domain: localhost
+          respond: "ok from CI"

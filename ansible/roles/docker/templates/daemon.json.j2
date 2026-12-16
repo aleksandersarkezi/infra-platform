@@ -1,0 +1,13 @@
+{
+  "log-driver": "json-file",
+  "log-opts": {
+    "max-size": "{{ docker_log_max_size }}",
+    "max-file": "{{ docker_log_max_file }}"
+  },
+  "live-restore": true,
+  "no-new-privileges": true,
+{% if docker_metrics_addr %}
+  "metrics-addr": "{{ docker_metrics_addr }}",
+{% endif %}
+  "default-address-pools": [{ "base": "172.20.0.0/14", "size": 24 }]
+}

@@ -1,0 +1,29 @@
+# {{ ansible_managed }}
+# sshd uses the first value it reads, and drop-ins are included before the
+# main config, so this file (01-) wins over 50-cloud-init.conf and sshd_config.
+
+PermitRootLogin no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PubkeyAuthentication yes
+AuthenticationMethods publickey
+PermitEmptyPasswords no
+
+AllowUsers {{ ssh_hardening_allow_users | join(' ') }}
+
+MaxAuthTries {{ ssh_hardening_max_auth_tries }}
+LoginGraceTime {{ ssh_hardening_login_grace_time }}
+MaxSessions 4
+ClientAliveInterval {{ ssh_hardening_client_alive_interval }}
+ClientAliveCountMax {{ ssh_hardening_client_alive_count_max }}
+
+X11Forwarding no
+AllowAgentForwarding no
+AllowTcpForwarding {{ ssh_hardening_allow_tcp_forwarding }}
+PermitTunnel no
+
+KexAlgorithms {{ ssh_hardening_kex_algorithms | join(',') }}
+Ciphers {{ ssh_hardening_ciphers | join(',') }}
+MACs {{ ssh_hardening_macs | join(',') }}
+
+LogLevel VERBOSE

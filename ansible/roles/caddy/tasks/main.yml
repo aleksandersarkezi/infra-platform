@@ -1,0 +1,47 @@
+---
+- name: Create Caddy directory
+  ansible.builtin.file:
+    path: "{{ caddy_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# The config directory (not the single file) is mounted: editors and Ansible
+# replace files atomically, which a single-file bind mount would not see.
+- name: Create Caddy config directory
+  ansible.builtin.file:
+    path: "{{ caddy_dir }}/conf"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Render Caddyfile
+  ansible.builtin.template:
+    src: Caddyfile.j2
+    dest: "{{ caddy_dir }}/conf/Caddyfile"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload caddy
+
+- name: Render compose file
+  ansible.builtin.template:
+    src: compose.yaml.j2
+    dest: "{{ caddy_dir }}/compose.yaml"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Start Caddy
+  community.docker.docker_compose_v2:
+    project_src: "{{ caddy_dir }}"
+    state: present
+    pull: missing
+  register: caddy_compose
+
+- name: Validate Caddyfile inside the container
+  ansible.builtin.command:
+    cmd: docker exec caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+  changed_when: false

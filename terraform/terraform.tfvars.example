@@ -1,0 +1,15 @@
+# Copy to terraform.tfvars (git-ignored) and fill in.
+# API tokens go in environment variables, not here:
+#   export HCLOUD_TOKEN=...
+#   export CLOUDFLARE_API_TOKEN=...
+
+domain             = "example.com"
+cloudflare_zone_id = "0123456789abcdef0123456789abcdef"
+dns_names          = ["infra"]
+
+# location            = "nbg1"
+# server_type         = "cx23"
+# ssh_public_key_path = "~/.ssh/id_ed25519.pub"
+# ssh_allowed_cidrs   = ["203.0.113.10/32"]
+# enable_backups      = true
+# protect_server      = true

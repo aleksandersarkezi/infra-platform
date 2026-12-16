@@ -1,0 +1,8 @@
+---
+fail2ban_bantime: 1h
+fail2ban_findtime: 10m
+fail2ban_maxretry: 5
+# Never ban these (e.g. your home IP).
+fail2ban_ignoreip: ["127.0.0.1/8", "::1"]
+# Repeat offenders get banned for a week across all ports.
+fail2ban_recidive_bantime: 1w

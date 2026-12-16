@@ -1,0 +1,41 @@
+---
+- name: Create user accounts
+  ansible.builtin.user:
+    name: "{{ item.name }}"
+    shell: "{{ item.shell | default(users_default_shell) }}"
+    groups: "{{ item.groups | default([]) }}"
+    append: true
+    password: "!"
+    update_password: on_create
+    state: present
+  loop: "{{ users_list }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Install authorized SSH keys (exclusive)
+  ansible.posix.authorized_key:
+    user: "{{ item.name }}"
+    key: "{{ item.ssh_keys | join('\n') }}"
+    exclusive: true
+    state: present
+  loop: "{{ users_list }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: item.ssh_keys is defined
+
+- name: Remove retired accounts
+  ansible.builtin.user:
+    name: "{{ item }}"
+    state: absent
+    remove: true
+  loop: "{{ users_removed }}"
+  when: item != admin_user
+
+- name: Allow passwordless sudo for the sudo group
+  ansible.builtin.copy:
+    dest: /etc/sudoers.d/90-sudo-group
+    content: "%sudo ALL=(ALL) NOPASSWD:ALL\n"
+    owner: root
+    group: root
+    mode: "0440"
+    validate: /usr/sbin/visudo -cf %s

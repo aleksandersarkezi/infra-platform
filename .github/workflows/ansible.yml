@@ -1,0 +1,86 @@
+name: ansible
+
+on:
+  pull_request:
+    paths: ["ansible/**", ".github/workflows/ansible.yml", ".yamllint", ".ansible-lint"]
+  push:
+    branches: [main]
+    paths: ["ansible/**", ".github/workflows/ansible.yml", ".yamllint", ".ansible-lint"]
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: yamllint / ansible-lint / syntax-check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: ansible/requirements-dev.txt
+
+      - name: Install tools
+        run: pip install -r ansible/requirements-dev.txt
+
+      - name: Install collections
+        working-directory: ansible
+        run: ansible-galaxy collection install -r requirements.yml
+
+      - name: yamllint
+        run: yamllint --strict .
+
+      - name: ansible-lint
+        run: ansible-lint --profile production
+
+      - name: syntax-check
+        working-directory: ansible
+        run: ansible-playbook -i inventory/hosts.example.yml site.yml --syntax-check
+
+  converge:
+    name: converge + idempotence (on the runner VM)
+    needs: lint
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: ansible/requirements-dev.txt
+
+      - name: Install tools
+        run: pip install -r ansible/requirements-dev.txt
+
+      - name: Install collections
+        working-directory: ansible
+        run: ansible-galaxy collection install -r requirements.yml
+
+      # The runner ships Docker from Microsoft's moby packages, which conflict
+      # with docker-ce. A real Hetzner server starts clean.
+      - name: Remove preinstalled moby packages
+        run: sudo apt-get purge -y 'moby-*' && sudo rm -rf /etc/docker
+
+      - name: First run
+        working-directory: ansible
+        run: ansible-playbook -i tests/ci-inventory.yml site.yml --diff
+
+      - name: Second run must change nothing (idempotence)
+        working-directory: ansible
+        run: |
+          ansible-playbook -i tests/ci-inventory.yml site.yml | tee second-run.log
+          grep -qE 'changed=0\s+unreachable=0\s+failed=0' second-run.log || { echo "::error::Playbook is not idempotent"; exit 1; }
+
+      - name: Smoke test
+        run: |
+          set -x
+          docker ps --filter name=caddy --format '{{.Status}}'
+          curl -fsSk https://localhost | grep -q "ok from CI"
+          sudo sshd -T | grep -qi '^passwordauthentication no'
+          sudo sshd -T | grep -qi '^permitrootlogin no'
+          sudo fail2ban-client status sshd
+          systemctl is-enabled unattended-upgrades

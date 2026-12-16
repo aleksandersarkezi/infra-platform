@@ -1,0 +1,11 @@
+---
+caddy_image: caddy:2.11-alpine
+caddy_dir: /opt/caddy
+# Contact address for Let's Encrypt expiry notices (optional).
+caddy_acme_email: ""
+# List of sites. Each item:
+#   domain:   required, e.g. app.example.com
+#   upstream: optional, reverse proxy target, e.g. grafana:3000
+#   respond:  optional, static text when there is no upstream
+caddy_sites: []
+caddy_network: "{{ docker_proxy_network | default('proxy') }}"

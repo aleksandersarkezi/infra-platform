@@ -1,0 +1,39 @@
+---
+# Central place for settings (next to site.yml, so it applies to any inventory).
+# Role defaults live in roles/*/defaults/main.yml.
+
+admin_user: "{{ ansible_user | default('deploy') }}"
+
+# --- common ---
+common_timezone: Europe/Ljubljana
+common_swap_size_mb: 2048
+
+# --- users ---
+# Extra accounts. The admin user is created by cloud-init and always kept.
+users_list: []
+#  - name: alice
+#    groups: [sudo, docker]
+#    ssh_keys:
+#      - "ssh-ed25519 AAAA... alice@laptop"
+users_removed: []
+
+# --- ssh ---
+ssh_hardening_allow_users: "{{ [admin_user] + (users_list | map(attribute='name') | list) }}"
+
+# --- updates ---
+unattended_upgrades_reboot: true
+unattended_upgrades_reboot_time: "04:00"
+
+# --- docker ---
+docker_users: ["{{ admin_user }}"]
+
+# --- caddy ---
+caddy_acme_email: ""
+caddy_sites: >-
+  {{ (server_fqdns | default([]))
+     | map('community.general.dict_kv', 'domain')
+     | list }}
+# Each site may also set `upstream` (reverse proxy target on the `proxy` network)
+# or `respond` (static text). Example:
+#  - domain: grafana.example.com
+#    upstream: grafana:3000

@@ -1,0 +1,23 @@
+---
+# Ubuntu 24.04 starts sshd via socket activation, so /run/sshd may not exist
+# yet; `sshd -t` needs it.
+- name: Ensure sshd privilege separation directory
+  ansible.builtin.file:
+    path: /run/sshd
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  listen: Validate and restart ssh
+
+- name: Validate sshd config
+  ansible.builtin.command:
+    cmd: /usr/sbin/sshd -t
+  changed_when: false
+  listen: Validate and restart ssh
+
+- name: Restart ssh
+  ansible.builtin.systemd_service:
+    name: ssh
+    state: restarted
+  listen: Validate and restart ssh

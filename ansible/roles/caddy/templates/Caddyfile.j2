@@ -1,0 +1,36 @@
+# {{ ansible_managed }}
+{
+{% if caddy_acme_email %}
+	email {{ caddy_acme_email }}
+{% endif %}
+	servers {
+		protocols h1 h2 h3
+	}
+}
+
+(security_headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+}
+
+{% for site in caddy_sites %}
+{{ site.domain }} {
+	import security_headers
+	encode zstd gzip
+{% if site.upstream is defined %}
+	reverse_proxy {{ site.upstream }}
+{% else %}
+	respond "{{ site.respond | default(site.domain ~ ' is managed by Terraform + Ansible') }}" 200
+{% endif %}
+	log {
+		output stdout
+		format json
+	}
+}
+
+{% endfor %}

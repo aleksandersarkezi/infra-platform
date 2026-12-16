@@ -1,0 +1,30 @@
+---
+# Full server configuration. Safe to re-run: every role is idempotent.
+#   ansible-playbook site.yml                 # everything
+#   ansible-playbook site.yml --tags caddy    # one role
+#   ansible-playbook site.yml --check --diff  # dry run
+
+- name: Configure base server
+  hosts: all
+  become: true
+
+  roles:
+    - role: common
+      tags: [common]
+    - role: users
+      tags: [users]
+    - role: ssh_hardening
+      tags: [ssh]
+    - role: unattended_upgrades
+      tags: [updates]
+    - role: fail2ban
+      tags: [fail2ban]
+    - role: docker
+      tags: [docker]
+    - role: caddy
+      tags: [caddy]
+    # Planned extensions (see README "Roadmap"):
+    # - role: monitoring   # node_exporter, cAdvisor, Prometheus, Grafana, Loki
+    #   tags: [monitoring]
+    # - role: backup       # restic -> object storage, scheduled restore test
+    #   tags: [backup]
