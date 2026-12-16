@@ -22,14 +22,17 @@
 
 - name: Remove weak Diffie-Hellman moduli (< 3072 bit)
   ansible.builtin.shell:
+    # Column 5 is the modulus size in bits minus one; keep comments.
     cmd: |
-      set -o pipefail
-      before=$(wc -l < /etc/ssh/moduli)
-      awk '$5 >= 3071' /etc/ssh/moduli > /etc/ssh/moduli.tmp
-      mv /etc/ssh/moduli.tmp /etc/ssh/moduli
-      after=$(wc -l < /etc/ssh/moduli)
-      [ "$before" = "$after" ] && echo unchanged || echo changed
+      set -euo pipefail
+      tmp=$(mktemp)
+      awk '/^#/ || $5 >= 3071' /etc/ssh/moduli > "$tmp"
+      if cmp -s "$tmp" /etc/ssh/moduli; then
+        rm -f "$tmp"; echo same
+      else
+        install -m 0644 -o root -g root "$tmp" /etc/ssh/moduli; rm -f "$tmp"; echo modified
+      fi
     executable: /bin/bash
   register: ssh_hardening_moduli
-  changed_when: "'changed' in (ssh_hardening_moduli.stdout | default(''))"
+  changed_when: (ssh_hardening_moduli.stdout | default('')) == 'modified'
   notify: Validate and restart ssh
