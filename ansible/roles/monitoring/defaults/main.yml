@@ -35,10 +35,16 @@ monitoring_loki_retention: 336h
 # Public hostname. Empty: Grafana is only reachable through an SSH tunnel.
 monitoring_grafana_domain: ""
 monitoring_grafana_admin_user: admin
-# Read-only access without login. Off by default: log panels can show visitor IPs.
+# Read-only access without login to the whole Grafana. Off by default: log panels
+# show visitor IPs and anonymous viewers can query every datasource.
 monitoring_grafana_anonymous: false
-# Publish Grafana on the host, e.g. "127.0.0.1:3000" (used by CI). Empty: not published.
-monitoring_grafana_publish: ""
+# Dashboards (by UID) shared through a public link without login. Viewers see only
+# these panels and cannot run their own queries. Safe for host and containers;
+# logs and endpoints show IPs and internal URLs.
+#   monitoring_grafana_public_dashboards: [host, containers]
+monitoring_grafana_public_dashboards: []
+# Grafana on the host, for the API calls above and SSH tunnels. Localhost only.
+monitoring_grafana_publish: "127.0.0.1:3000"
 # Docker networks Grafana joins so a reverse proxy can reach it as grafana:3000.
 monitoring_grafana_networks: ["{{ docker_proxy_network | default('proxy') }}"]
 

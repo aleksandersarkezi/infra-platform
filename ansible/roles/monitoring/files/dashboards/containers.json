@@ -16,30 +16,7 @@
     "to": "now"
   },
   "templating": {
-    "list": [
-      {
-        "type": "query",
-        "name": "container",
-        "label": "Container",
-        "datasource": {
-          "type": "prometheus",
-          "uid": "prometheus"
-        },
-        "query": {
-          "query": "label_values(container_last_seen{name!=\"\"}, name)",
-          "refId": "v"
-        },
-        "definition": "label_values(container_last_seen{name!=\"\"}, name)",
-        "refresh": 2,
-        "multi": true,
-        "includeAll": true,
-        "sort": 1,
-        "current": {
-          "text": "All",
-          "value": "$__all"
-        }
-      }
-    ]
+    "list": []
   },
   "annotations": {
     "list": []
@@ -80,7 +57,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (name) (rate(container_cpu_usage_seconds_total{name=~\"$container\"}[$__rate_interval]))",
+          "expr": "sum by (name) (rate(container_cpu_usage_seconds_total{name!=\"\"}[$__rate_interval]))",
           "legendFormat": "{{name}}"
         }
       ],
@@ -143,7 +120,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (name) (container_memory_working_set_bytes{name=~\"$container\"})",
+          "expr": "sum by (name) (container_memory_working_set_bytes{name!=\"\"})",
           "legendFormat": "{{name}}"
         }
       ],
@@ -206,7 +183,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "container_memory_working_set_bytes{name=~\"$container\"} / (container_spec_memory_limit_bytes{name=~\"$container\"} > 0)",
+          "expr": "container_memory_working_set_bytes{name!=\"\"} / (container_spec_memory_limit_bytes{name!=\"\"} > 0)",
           "legendFormat": "{{name}}"
         }
       ],
@@ -270,7 +247,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (name) (rate(container_network_receive_bytes_total{name=~\"$container\"}[$__rate_interval])) * 8",
+          "expr": "sum by (name) (rate(container_network_receive_bytes_total{name!=\"\"}[$__rate_interval])) * 8",
           "legendFormat": "in {{name}}"
         },
         {
@@ -279,7 +256,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "-sum by (name) (rate(container_network_transmit_bytes_total{name=~\"$container\"}[$__rate_interval])) * 8",
+          "expr": "-sum by (name) (rate(container_network_transmit_bytes_total{name!=\"\"}[$__rate_interval])) * 8",
           "legendFormat": "out {{name}}"
         }
       ],
@@ -476,7 +453,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(increase(container_oom_events_total{name=~\"$container\"}[24h])) or vector(0)"
+          "expr": "sum(increase(container_oom_events_total{name!=\"\"}[24h])) or vector(0)"
         }
       ],
       "fieldConfig": {

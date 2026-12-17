@@ -141,4 +141,12 @@ jobs:
           g /api/health
           for ds in prometheus loki; do g "/api/datasources/uid/$ds/health" | jq -e '.status == "OK"'; done
           test "$(g '/api/search?type=dash-db' | jq length)" -ge 4
+          # Public dashboards: exactly the listed ones, readable without login,
+          # while the rest of Grafana and its datasources still need a login.
+          test "$(g /api/dashboards/public-dashboards | jq -r '[.publicDashboards[].dashboardUid] | sort | join(",")')" = "containers,host"
+          for t in $(g /api/dashboards/public-dashboards | jq -r '.publicDashboards[].accessToken'); do
+            curl -fsS "http://127.0.0.1:3000/api/public/dashboards/$t" | jq -e '.dashboard.panels | length > 0' > /dev/null
+          done
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/search)" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/datasources/uid/loki)" = 401
           docker stats --no-stream --format '{{.Name}}\t{{.MemUsage}}'

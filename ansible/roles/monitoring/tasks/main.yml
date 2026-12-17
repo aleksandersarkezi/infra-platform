@@ -192,6 +192,14 @@
     cmd: docker exec alertmanager amtool check-config /etc/alertmanager/alertmanager.yml
   changed_when: false
 
+# Public dashboards live in Grafana's database, not in provisioning files,
+# so they are managed through the API.
+- name: Share selected dashboards publicly
+  ansible.builtin.include_tasks: public_dashboards.yml
+  when:
+    - not ansible_check_mode
+    - monitoring_grafana_publish | length > 0
+
 - name: Expose Grafana through an existing Caddy
   ansible.builtin.include_tasks: external_caddy.yml
   when:
