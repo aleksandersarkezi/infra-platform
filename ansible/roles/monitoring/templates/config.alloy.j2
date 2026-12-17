@@ -1,0 +1,103 @@
+// {{ ansible_managed }}
+// Grafana Alloy: collects what only the host can see and ships it to
+// Prometheus (metrics, remote write) and Loki (logs).
+
+// ---------- Metrics ----------
+
+prometheus.remote_write "local" {
+  endpoint {
+    url = "http://127.0.0.1:9090/api/v1/write"
+  }
+}
+
+prometheus.scrape "node" {
+  job_name        = "node"
+  scrape_interval = "{{ monitoring_scrape_interval }}"
+  targets         = [{"__address__" = "127.0.0.1:9100", "instance" = "{{ inventory_hostname }}"}]
+  forward_to      = [prometheus.remote_write.local.receiver]
+}
+
+prometheus.scrape "docker" {
+  job_name        = "docker"
+  scrape_interval = "{{ monitoring_scrape_interval }}"
+  targets         = [{"__address__" = "{{ docker_metrics_addr | default('127.0.0.1:9323') }}", "instance" = "{{ inventory_hostname }}"}]
+  forward_to      = [prometheus.remote_write.local.receiver]
+}
+
+prometheus.exporter.self "alloy" { }
+
+prometheus.scrape "alloy" {
+  job_name        = "alloy"
+  scrape_interval = "{{ monitoring_scrape_interval }}"
+  targets         = prometheus.exporter.self.alloy.targets
+  forward_to      = [prometheus.remote_write.local.receiver]
+}
+
+// ---------- Logs ----------
+
+loki.write "local" {
+  endpoint {
+    url = "http://127.0.0.1:3100/loki/api/v1/push"
+  }
+  external_labels = {host = "{{ inventory_hostname }}"}
+}
+
+// Container logs, labelled with container name and compose project/service.
+discovery.docker "containers" {
+  host = "unix:///var/run/docker.sock"
+}
+
+discovery.relabel "containers" {
+  targets = []
+
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+    target_label  = "compose_project"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "compose_service"
+  }
+}
+
+loki.source.docker "containers" {
+  host          = "unix:///var/run/docker.sock"
+  targets       = discovery.docker.containers.targets
+  labels        = {job = "docker"}
+  relabel_rules = discovery.relabel.containers.rules
+  forward_to    = [loki.write.local.receiver]
+}
+
+// systemd journal: sshd, fail2ban, unattended-upgrades, docker, kernel.
+loki.relabel "journal" {
+  forward_to = []
+
+  rule {
+    source_labels = ["__journal__systemd_unit"]
+    target_label  = "unit"
+  }
+
+  rule {
+    source_labels = ["__journal_syslog_identifier"]
+    target_label  = "identifier"
+  }
+
+  rule {
+    source_labels = ["__journal_priority_keyword"]
+    target_label  = "level"
+  }
+}
+
+loki.source.journal "system" {
+  max_age       = "12h"
+  labels        = {job = "journal"}
+  relabel_rules = loki.relabel.journal.rules
+  forward_to    = [loki.write.local.receiver]
+}

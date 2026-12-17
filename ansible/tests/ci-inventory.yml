@@ -13,3 +13,8 @@ all:
       caddy_sites:
         - domain: localhost
           respond: "ok from CI"
+      # Monitoring: Grafana published on localhost so the smoke test can log in.
+      monitoring_grafana_publish: "127.0.0.1:3000"
+      monitoring_probe_targets:
+        - http://prometheus:9090/-/healthy
+      monitoring_alert_receiver: none

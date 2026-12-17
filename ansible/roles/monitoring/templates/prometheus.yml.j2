@@ -1,0 +1,75 @@
+# {{ ansible_managed }}
+# Host metrics (node_exporter, Docker engine, Alloy itself) are not scraped
+# here: Alloy runs on the host network, scrapes them and pushes them in via
+# remote write (job labels node, docker, alloy).
+global:
+  scrape_interval: {{ monitoring_scrape_interval }}
+  evaluation_interval: {{ monitoring_scrape_interval }}
+  external_labels:
+    host: {{ inventory_hostname }}
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
+rule_files:
+  - /etc/prometheus/rules/*.yml
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  - job_name: alertmanager
+    static_configs:
+      - targets: ["alertmanager:9093"]
+
+  - job_name: loki
+    static_configs:
+      - targets: ["loki:3100"]
+
+  - job_name: grafana
+    static_configs:
+      - targets: ["grafana:3000"]
+
+  - job_name: blackbox
+    static_configs:
+      - targets: ["blackbox-exporter:9115"]
+
+  - job_name: cadvisor
+    static_configs:
+      - targets: ["cadvisor:8080"]
+        labels:
+          instance: {{ inventory_hostname }}
+    metric_relabel_configs:
+      # Keep only real containers (not cgroup slices) to limit series count.
+      - source_labels: [name]
+        regex: ""
+        action: drop
+{% if monitoring_probe_targets | length > 0 %}
+
+  - job_name: probe_http
+    metrics_path: /probe
+    params:
+      module: [http_2xx]
+    static_configs:
+      - targets:
+{% for url in monitoring_probe_targets %}
+          - {{ url }}
+{% endfor %}
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
+{% endif %}
+{% for job in monitoring_extra_scrape_configs %}
+
+  - job_name: {{ job.job_name }}
+    metrics_path: {{ job.metrics_path | default('/metrics') }}
+    static_configs:
+      - targets: {{ job.targets | to_json }}
+{% endfor %}

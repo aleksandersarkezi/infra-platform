@@ -40,9 +40,29 @@ jobs:
         working-directory: ansible
         run: ansible-playbook -i inventory/hosts.example.yml site.yml --syntax-check
 
+  monitoring-rules:
+    name: alert rules (promtool) / dashboards (JSON)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check and unit-test alert rules
+        working-directory: ansible/roles/monitoring/files/prometheus
+        run: |
+          image=$(grep -oP 'prometheus: \K\S+' ../../defaults/main.yml)
+          run() { docker run --rm -v "$PWD:/w:ro" -w /w --entrypoint promtool "$image" "$@"; }
+          run check rules alerts.yml
+          run test rules alerts.test.yml
+
+      - name: Dashboards are valid JSON with unique UIDs
+        working-directory: ansible/roles/monitoring/files/dashboards
+        run: |
+          for f in *.json; do jq -e '.uid and .title and (.panels | length > 0)' "$f" > /dev/null || { echo "::error file=$f::invalid dashboard"; exit 1; }; done
+          test "$(jq -r .uid *.json | sort | uniq -d)" = ""
+
   converge:
     name: converge + idempotence (on the runner VM)
-    needs: lint
+    needs: [lint, monitoring-rules]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -84,3 +104,39 @@ jobs:
           sudo sshd -T | grep -qi '^permitrootlogin no'
           sudo fail2ban-client status sshd
           systemctl is-enabled unattended-upgrades
+
+      - name: Smoke test monitoring
+        run: |
+          set -euo pipefail
+          prom() { curl -fsS "http://127.0.0.1:9090/api/v1/query" --data-urlencode "query=$1" | jq -r '.data.result | length'; }
+          # Wait for the first scrapes and the first remote write from Alloy.
+          for i in $(seq 1 30); do
+            down=$(curl -fsS http://127.0.0.1:9090/api/v1/targets | jq '[.data.activeTargets[] | select(.health != "up")] | length')
+            node=$(prom 'up{job="node"} == 1')
+            [ "$down" = 0 ] && [ "$node" = 1 ] && break
+            sleep 5
+          done
+          curl -fsS http://127.0.0.1:9090/api/v1/targets | jq -r '.data.activeTargets[] | "\(.health)\t\(.labels.job)\t\(.lastError)"'
+          test "$down" = 0 || { echo "::error::Prometheus targets down"; exit 1; }
+          for job in node docker alloy cadvisor probe_http; do
+            test "$(prom "up{job=\"$job\"} == 1")" -ge 1 || { echo "::error::no data for job $job"; exit 1; }
+          done
+          test "$(prom 'probe_success == 1')" -ge 1
+          docker exec prometheus promtool check config /etc/prometheus/prometheus.yml
+          test "$(curl -fsS http://127.0.0.1:9090/api/v1/rules | jq '[.data.groups[].rules[]] | length')" -gt 0
+          curl -fsS http://127.0.0.1:9093/-/ready
+          # Loki receives container logs and the journal.
+          for i in $(seq 1 20); do
+            jobs=$(curl -fsS http://127.0.0.1:3100/loki/api/v1/label/job/values | jq -r '.data // [] | join(",")')
+            [[ "$jobs" == *docker* && "$jobs" == *journal* ]] && break
+            sleep 5
+          done
+          echo "Loki jobs: $jobs"
+          [[ "$jobs" == *docker* && "$jobs" == *journal* ]]
+          # Grafana: login works, datasources answer, dashboards are provisioned.
+          pass=$(sudo cat /opt/monitoring/secrets/grafana_admin_password)
+          g() { curl -fsS -u "admin:$pass" "http://127.0.0.1:3000$1"; }
+          g /api/health
+          for ds in prometheus loki; do g "/api/datasources/uid/$ds/health" | jq -e '.status == "OK"'; done
+          test "$(g '/api/search?type=dash-db' | jq length)" -ge 4
+          docker stats --no-stream --format '{{.Name}}\t{{.MemUsage}}'

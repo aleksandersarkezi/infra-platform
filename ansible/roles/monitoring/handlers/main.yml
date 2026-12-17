@@ -1,0 +1,50 @@
+---
+# Prometheus, Alertmanager, blackbox_exporter and Alloy re-read their config
+# on SIGHUP. A broken config is rejected and the old one keeps running; the
+# promtool/amtool checks in tasks/main.yml catch it.
+- name: Reload prometheus
+  ansible.builtin.command:
+    cmd: docker kill --signal=HUP prometheus
+  changed_when: true
+
+- name: Reload alertmanager
+  ansible.builtin.command:
+    cmd: docker kill --signal=HUP alertmanager
+  changed_when: true
+
+- name: Reload alloy
+  ansible.builtin.command:
+    cmd: docker kill --signal=HUP alloy
+  changed_when: true
+
+- name: Reload blackbox
+  ansible.builtin.command:
+    cmd: docker kill --signal=HUP blackbox-exporter
+  changed_when: true
+
+- name: Restart loki
+  ansible.builtin.command:
+    cmd: docker restart loki
+  changed_when: true
+
+- name: Restart grafana
+  ansible.builtin.command:
+    cmd: docker restart grafana
+  changed_when: true
+
+# Secrets are single-file bind mounts: a restart would keep the old file,
+# so the container is recreated.
+- name: Recreate alertmanager
+  ansible.builtin.command:
+    cmd: docker compose up -d --force-recreate alertmanager
+    chdir: "{{ monitoring_dir }}"
+  changed_when: true
+  when: not ansible_check_mode
+
+# Graceful: a config Caddy rejects leaves the running one in place.
+- name: Reload external caddy
+  ansible.builtin.command:
+    cmd: >-
+      docker exec {{ monitoring_external_caddy_container }}
+      caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
+  changed_when: true

@@ -1,0 +1,75 @@
+---
+monitoring_dir: /opt/monitoring
+monitoring_network: monitoring
+
+# Pinned versions; Dependabot can't see these, so bump them deliberately.
+monitoring_images:
+  prometheus: prom/prometheus:v3.17.0
+  alertmanager: prom/alertmanager:v0.35.1
+  node_exporter: prom/node-exporter:v1.13.1
+  blackbox_exporter: prom/blackbox-exporter:v0.30.0
+  cadvisor: ghcr.io/google/cadvisor:v0.61.1
+  loki: grafana/loki:3.7.11
+  alloy: grafana/alloy:v1.23.0
+  grafana: grafana/grafana:13.3.3
+
+# Memory limits per container in MiB (hard caps; Go services also get GOMEMLIMIT at 80%).
+# Typical use on a small host is about a third of these.
+monitoring_memory_limits:
+  prometheus: 512
+  alertmanager: 64
+  node_exporter: 64
+  blackbox_exporter: 64
+  cadvisor: 192
+  loki: 384
+  alloy: 256
+  grafana: 384
+
+monitoring_scrape_interval: 30s
+monitoring_prometheus_retention_time: 15d
+monitoring_prometheus_retention_size: 2GB
+# Loki log retention (hours; must be a multiple of 24h).
+monitoring_loki_retention: 336h
+
+# --- Grafana ---
+# Public hostname. Empty: Grafana is only reachable through an SSH tunnel.
+monitoring_grafana_domain: ""
+monitoring_grafana_admin_user: admin
+# Read-only access without login. Off by default: log panels can show visitor IPs.
+monitoring_grafana_anonymous: false
+# Publish Grafana on the host, e.g. "127.0.0.1:3000" (used by CI). Empty: not published.
+monitoring_grafana_publish: ""
+# Docker networks Grafana joins so a reverse proxy can reach it as grafana:3000.
+monitoring_grafana_networks: ["{{ docker_proxy_network | default('proxy') }}"]
+
+# --- Reverse proxy ---
+# managed:  the caddy role of this repo serves Grafana (see caddy_sites in group_vars)
+# external: another Caddy container already owns 80/443; this role drops a site
+#           file into a directory that Caddy imports and reloads that container
+# none:     Grafana is not exposed
+monitoring_proxy_mode: managed
+monitoring_external_caddy_container: ""
+monitoring_external_caddy_sites_dir: /opt/caddy-sites
+
+# --- Probes (blackbox_exporter) ---
+# URLs checked every scrape for availability, latency and certificate expiry.
+monitoring_probe_targets: []
+
+# --- Extra scrape targets ---
+# Docker networks Prometheus joins to reach application containers, and the jobs.
+#   monitoring_extra_networks: [myapp_backend]
+#   monitoring_extra_scrape_configs:
+#     - job_name: myapp
+#       targets: ["app:8000"]
+#       metrics_path: /metrics   # optional
+monitoring_extra_networks: []
+monitoring_extra_scrape_configs: []
+
+# --- Alerting ---
+# discord | telegram | none
+monitoring_alert_receiver: none
+# Secrets come from the environment of the machine running Ansible and are
+# written to {{ monitoring_dir }}/secrets once. Leave empty to keep the stored value.
+monitoring_discord_webhook_url: "{{ lookup('ansible.builtin.env', 'MONITORING_DISCORD_WEBHOOK_URL') }}"
+monitoring_telegram_bot_token: "{{ lookup('ansible.builtin.env', 'MONITORING_TELEGRAM_BOT_TOKEN') }}"
+monitoring_telegram_chat_id: 0
