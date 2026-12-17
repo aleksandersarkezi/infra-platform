@@ -1,0 +1,72 @@
+---
+- name: Read Grafana admin password
+  ansible.builtin.slurp:
+    src: "{{ monitoring_dir }}/secrets/grafana_admin_password"
+  register: monitoring_grafana_password
+  no_log: true
+
+- name: Wait for the Grafana API
+  ansible.builtin.uri:
+    url: "http://{{ monitoring_grafana_publish }}/api/health"
+  register: monitoring_grafana_health
+  until: monitoring_grafana_health.status == 200
+  retries: 30
+  delay: 2
+
+- name: List public dashboards
+  ansible.builtin.uri:
+    url: "http://{{ monitoring_grafana_publish }}/api/dashboards/public-dashboards"
+    user: "{{ monitoring_grafana_admin_user }}"
+    password: "{{ monitoring_grafana_password.content | b64decode }}"
+    force_basic_auth: true
+  register: monitoring_public_before
+  no_log: true
+
+- name: Share dashboards that are not shared yet
+  ansible.builtin.uri:
+    url: "http://{{ monitoring_grafana_publish }}/api/dashboards/uid/{{ item }}/public-dashboards"
+    method: POST
+    user: "{{ monitoring_grafana_admin_user }}"
+    password: "{{ monitoring_grafana_password.content | b64decode }}"
+    force_basic_auth: true
+    body_format: json
+    body:
+      isEnabled: true
+      share: public
+      timeSelectionEnabled: true
+      annotationsEnabled: false
+  changed_when: true
+  loop: "{{ monitoring_grafana_public_dashboards | difference(monitoring_public_before.json.publicDashboards | map(attribute='dashboardUid')) }}"
+  no_log: true
+
+- name: Stop sharing dashboards that are no longer listed
+  ansible.builtin.uri:
+    url: "http://{{ monitoring_grafana_publish }}/api/dashboards/uid/{{ item.dashboardUid }}/public-dashboards/{{ item.uid }}"
+    method: DELETE
+    user: "{{ monitoring_grafana_admin_user }}"
+    password: "{{ monitoring_grafana_password.content | b64decode }}"
+    force_basic_auth: true
+  changed_when: true
+  loop: "{{ monitoring_public_before.json.publicDashboards | rejectattr('dashboardUid', 'in', monitoring_grafana_public_dashboards) }}"
+  loop_control:
+    label: "{{ item.dashboardUid }}"
+  no_log: true
+
+- name: List public dashboards after changes
+  ansible.builtin.uri:
+    url: "http://{{ monitoring_grafana_publish }}/api/dashboards/public-dashboards"
+    user: "{{ monitoring_grafana_admin_user }}"
+    password: "{{ monitoring_grafana_password.content | b64decode }}"
+    force_basic_auth: true
+  register: monitoring_public_after
+  no_log: true
+
+- name: Show public dashboard links
+  ansible.builtin.debug:
+    msg: "{{ item.dashboardUid }}: {{ monitoring_grafana_url }}/public-dashboards/{{ item.accessToken }}"
+  loop: "{{ monitoring_public_after.json.publicDashboards }}"
+  loop_control:
+    label: "{{ item.dashboardUid }}"
+  vars:
+    monitoring_grafana_url: >-
+      {{ ('https://' ~ monitoring_grafana_domain) if monitoring_grafana_domain else ('http://' ~ monitoring_grafana_publish) }}
