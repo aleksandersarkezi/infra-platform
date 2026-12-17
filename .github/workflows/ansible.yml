@@ -49,7 +49,7 @@ jobs:
       - name: Check and unit-test alert rules
         working-directory: ansible/roles/monitoring/files/prometheus
         run: |
-          image=$(grep -oP 'prometheus: \K\S+' ../../defaults/main.yml)
+          image=$(grep -oP '^\s+prometheus: \K\S+/\S+' ../../defaults/main.yml)
           run() { docker run --rm -v "$PWD:/w:ro" -w /w --entrypoint promtool "$image" "$@"; }
           run check rules alerts.yml
           run test rules alerts.test.yml
@@ -57,7 +57,9 @@ jobs:
       - name: Dashboards are valid JSON with unique UIDs
         working-directory: ansible/roles/monitoring/files/dashboards
         run: |
-          for f in *.json; do jq -e '.uid and .title and (.panels | length > 0)' "$f" > /dev/null || { echo "::error file=$f::invalid dashboard"; exit 1; }; done
+          for f in *.json; do
+            jq -e '.uid and .title and (.panels | length > 0)' "$f" > /dev/null || { echo "::error file=$f::invalid dashboard"; exit 1; }
+          done
           test "$(jq -r .uid *.json | sort | uniq -d)" = ""
 
   converge:
