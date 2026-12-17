@@ -31,6 +31,12 @@
     group: root
     mode: "0644"
 
+# get.docker.com writes docker.list; keep a single definition of the repo.
+- name: Remove legacy Docker repository file
+  ansible.builtin.file:
+    path: /etc/apt/sources.list.d/docker.list
+    state: absent
+
 - name: Add Docker apt repository
   ansible.builtin.deb822_repository:
     name: docker
@@ -70,11 +76,30 @@
     mode: "0644"
   notify: Restart docker
 
+- name: Install metadata-endpoint block for containers
+  ansible.builtin.template:
+    src: docker-user-rules.service.j2
+    dest: /etc/systemd/system/docker-user-rules.service
+    owner: root
+    group: root
+    mode: "0644"
+  when: docker_block_metadata | bool
+  notify: Apply docker-user rules
+
 - name: Enable Docker
   ansible.builtin.systemd_service:
     name: docker
     enabled: true
     state: started
+
+- name: Enable metadata-endpoint block
+  ansible.builtin.systemd_service:
+    name: docker-user-rules
+    enabled: true
+    daemon_reload: true
+  when: docker_block_metadata | bool
+  # In --check the package is not really installed, so the unit may not exist yet.
+  ignore_errors: "{{ ansible_check_mode }}"
 
 - name: Add users to the docker group
   ansible.builtin.user:

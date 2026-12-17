@@ -21,3 +21,5 @@
     name: fail2ban
     enabled: true
     state: started
+  # In --check the package is not really installed, so the unit may not exist yet.
+  ignore_errors: "{{ ansible_check_mode }}"

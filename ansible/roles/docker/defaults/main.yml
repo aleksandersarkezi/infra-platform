@@ -13,6 +13,10 @@ docker_log_max_size: 10m
 docker_log_max_file: 3
 # Engine metrics for Prometheus (monitoring roadmap). Bound to localhost only.
 docker_metrics_addr: "127.0.0.1:9323"
+# Containers can't reach the cloud metadata service (169.254.169.254), which
+# can leak instance data. Re-applied after every Docker start, so it survives
+# reboots and Docker restarts.
+docker_block_metadata: true
 docker_arch_map:
   x86_64: amd64
   aarch64: arm64
