@@ -23,7 +23,7 @@ monitoring_memory_limits:
   cadvisor: 192
   loki: 384
   alloy: 256
-  grafana: 384
+  grafana: 512
 
 monitoring_scrape_interval: 30s
 monitoring_prometheus_retention_time: 15d
