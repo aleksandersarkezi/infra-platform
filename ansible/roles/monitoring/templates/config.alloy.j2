@@ -24,12 +24,11 @@ prometheus.scrape "docker" {
   forward_to      = [prometheus.remote_write.local.receiver]
 }
 
-prometheus.exporter.self "alloy" { }
-
+// Alloy's own metrics, from its HTTP server.
 prometheus.scrape "alloy" {
   job_name        = "alloy"
   scrape_interval = "{{ monitoring_scrape_interval }}"
-  targets         = prometheus.exporter.self.alloy.targets
+  targets         = [{"__address__" = "127.0.0.1:12345", "instance" = "{{ inventory_hostname }}"}]
   forward_to      = [prometheus.remote_write.local.receiver]
 }
 
