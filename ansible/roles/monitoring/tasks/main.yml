@@ -25,6 +25,9 @@
     - alloy
     - grafana/provisioning/datasources
     - grafana/provisioning/dashboards
+    # Unused, but Grafana logs an error at startup when they are missing.
+    - grafana/provisioning/plugins
+    - grafana/provisioning/alerting
     - grafana/dashboards
 
 - name: Create secrets directory
