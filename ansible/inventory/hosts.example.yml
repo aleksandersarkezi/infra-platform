@@ -9,3 +9,6 @@ all:
           ansible_user: deploy
           server_fqdns:
             - infra.example.com
+          # Optional: Grafana at https://grafana.example.com (add it to dns_names too)
+          # monitoring_grafana_domain: grafana.example.com
+          # monitoring_alert_receiver: discord   # export MONITORING_DISCORD_WEBHOOK_URL=...

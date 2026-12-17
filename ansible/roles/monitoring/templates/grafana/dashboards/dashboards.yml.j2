@@ -1,0 +1,12 @@
+# {{ ansible_managed }}
+apiVersion: 1
+
+providers:
+  - name: infra-platform
+    folder: infra-platform
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    updateIntervalSeconds: 30
+    options:
+      path: /var/lib/grafana/dashboards

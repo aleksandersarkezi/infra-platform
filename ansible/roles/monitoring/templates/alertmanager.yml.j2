@@ -1,0 +1,32 @@
+# {{ ansible_managed }}
+route:
+  receiver: {{ monitoring_alert_receiver }}
+  group_by: [alertname, instance]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+
+# A critical alert silences the warning of the same name on the same target
+# (e.g. "disk 95% full" replaces "disk 85% full").
+inhibit_rules:
+  - source_matchers: [severity="critical"]
+    target_matchers: [severity="warning"]
+    equal: [alertname, instance]
+
+receivers:
+{% if monitoring_alert_receiver == 'discord' %}
+  - name: discord
+    discord_configs:
+      - webhook_url_file: /run/secrets/discord_webhook_url
+        send_resolved: true
+{% elif monitoring_alert_receiver == 'telegram' %}
+  - name: telegram
+    telegram_configs:
+      - bot_token_file: /run/secrets/telegram_bot_token
+        chat_id: {{ monitoring_telegram_chat_id | int }}
+        parse_mode: HTML
+        send_resolved: true
+{% else %}
+  # No notifications: alerts are still visible in Grafana and Alertmanager.
+  - name: none
+{% endif %}

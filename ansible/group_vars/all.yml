@@ -32,8 +32,20 @@ caddy_acme_email: ""
 caddy_sites: >-
   {{ (server_fqdns | default([]))
      | map('community.general.dict_kv', 'domain')
-     | list }}
+     | list
+     + ([{'domain': monitoring_grafana_domain, 'upstream': 'grafana:3000'}]
+        if (monitoring_grafana_domain | default('')) and (monitoring_proxy_mode | default('managed')) == 'managed'
+        else []) }}
 # Each site may also set `upstream` (reverse proxy target on the `proxy` network)
 # or `respond` (static text). Example:
 #  - domain: grafana.example.com
 #    upstream: grafana:3000
+
+# --- monitoring ---
+# Grafana at https://<monitoring_grafana_domain>, served by the caddy role.
+# Needs a DNS record (add the name to dns_names in Terraform).
+monitoring_grafana_domain: ""
+monitoring_probe_targets: "{{ (server_fqdns | default([])) | map('regex_replace', '^', 'https://') | list }}"
+# discord | telegram | none. Secrets: MONITORING_DISCORD_WEBHOOK_URL or
+# MONITORING_TELEGRAM_BOT_TOKEN in the environment (see the role defaults).
+monitoring_alert_receiver: none

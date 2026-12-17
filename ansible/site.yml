@@ -23,11 +23,12 @@
       tags: [caddy]
       # Off on hosts where another stack already owns ports 80/443.
       when: caddy_enabled | default(true) | bool
+    - role: monitoring
+      tags: [monitoring]
+      when: monitoring_enabled | default(true) | bool
     # Last, so a background apt run can't hold the dpkg lock mid-play.
     - role: unattended_upgrades
       tags: [updates]
-    # Planned extensions (see README "Roadmap"):
-    # - role: monitoring   # node_exporter, cAdvisor, Prometheus, Grafana, Loki
-    #   tags: [monitoring]
+    # Planned extension (see README "Roadmap"):
     # - role: backup       # restic -> object storage, scheduled restore test
     #   tags: [backup]

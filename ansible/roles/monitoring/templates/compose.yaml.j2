@@ -1,0 +1,228 @@
+# {{ ansible_managed }}
+#
+# Metrics:  node_exporter (host) --+                                  +--> Grafana
+#           Docker engine (host) --+--> Alloy --remote write--> Prometheus --> Alertmanager --> {{ monitoring_alert_receiver }}
+#           cAdvisor, blackbox, apps -----------scrape---------->     ^
+# Logs:     Docker containers + systemd journal --> Alloy --> Loki ---+
+#
+# Only Alloy and node_exporter use the host network (they read host state).
+# Everything else lives on the "{{ monitoring_network }}" network; ports are
+# published on 127.0.0.1 only, for Alloy and for SSH tunnels.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  prometheus:
+    image: {{ monitoring_images.prometheus }}
+    container_name: prometheus
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time={{ monitoring_prometheus_retention_time }}
+      - --storage.tsdb.retention.size={{ monitoring_prometheus_retention_size }}
+      - --web.enable-remote-write-receiver
+{% if monitoring_grafana_domain %}
+      - --web.external-url=https://{{ monitoring_grafana_domain }}/
+{% endif %}
+    environment:
+      GOMEMLIMIT: "{{ (monitoring_memory_limits.prometheus * 0.8) | int }}MiB"
+    volumes:
+      - ./prometheus:/etc/prometheus:ro
+      - prometheus_data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    networks:
+      - {{ monitoring_network }}
+{% for net in monitoring_extra_networks %}
+      - {{ net }}
+{% endfor %}
+    mem_limit: {{ monitoring_memory_limits.prometheus }}m
+    read_only: true
+    cap_drop: [ALL]
+    logging: *logging
+
+  alertmanager:
+    image: {{ monitoring_images.alertmanager }}
+    container_name: alertmanager
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+      - --cluster.listen-address=
+    environment:
+      GOMEMLIMIT: "{{ (monitoring_memory_limits.alertmanager * 0.8) | int }}MiB"
+    volumes:
+      - ./alertmanager:/etc/alertmanager:ro
+      - alertmanager_data:/alertmanager
+{% if monitoring_alert_receiver == 'discord' %}
+      - ./secrets/discord_webhook_url:/run/secrets/discord_webhook_url:ro
+{% elif monitoring_alert_receiver == 'telegram' %}
+      - ./secrets/telegram_bot_token:/run/secrets/telegram_bot_token:ro
+{% endif %}
+    ports:
+      - "127.0.0.1:9093:9093"
+    networks: [{{ monitoring_network }}]
+    mem_limit: {{ monitoring_memory_limits.alertmanager }}m
+    read_only: true
+    cap_drop: [ALL]
+    logging: *logging
+
+  loki:
+    image: {{ monitoring_images.loki }}
+    container_name: loki
+    restart: unless-stopped
+    command: ["-config.file=/etc/loki/loki.yaml"]
+    environment:
+      GOMEMLIMIT: "{{ (monitoring_memory_limits.loki * 0.8) | int }}MiB"
+    volumes:
+      - ./loki:/etc/loki:ro
+      - loki_data:/loki
+    ports:
+      - "127.0.0.1:3100:3100"
+    networks: [{{ monitoring_network }}]
+    mem_limit: {{ monitoring_memory_limits.loki }}m
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    logging: *logging
+
+  grafana:
+    image: {{ monitoring_images.grafana }}
+    container_name: grafana
+    restart: unless-stopped
+    environment:
+      GF_SERVER_ROOT_URL: "{{ ('https://' ~ monitoring_grafana_domain ~ '/') if monitoring_grafana_domain else 'http://localhost:3000/' }}"
+      GF_SECURITY_ADMIN_USER: "{{ monitoring_grafana_admin_user }}"
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_admin_password
+      GF_SECURITY_COOKIE_SECURE: "{{ 'true' if monitoring_grafana_domain else 'false' }}"
+      GF_SECURITY_DISABLE_GRAVATAR: "true"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "{{ monitoring_grafana_anonymous | bool | lower }}"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_LOG_LEVEL: warn
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - ./secrets/grafana_admin_password:/run/secrets/grafana_admin_password:ro
+      - grafana_data:/var/lib/grafana
+{% if monitoring_grafana_publish %}
+    ports:
+      - "{{ monitoring_grafana_publish }}:3000"
+{% endif %}
+    networks:
+      - {{ monitoring_network }}
+{% for net in monitoring_grafana_networks %}
+      - {{ net }}
+{% endfor %}
+    mem_limit: {{ monitoring_memory_limits.grafana }}m
+    cap_drop: [ALL]
+    logging: *logging
+
+  blackbox-exporter:
+    image: {{ monitoring_images.blackbox_exporter }}
+    container_name: blackbox-exporter
+    restart: unless-stopped
+    command: ["--config.file=/etc/blackbox/blackbox.yml"]
+    environment:
+      GOMEMLIMIT: "{{ (monitoring_memory_limits.blackbox_exporter * 0.8) | int }}MiB"
+    volumes:
+      - ./blackbox:/etc/blackbox:ro
+    networks: [{{ monitoring_network }}]
+    mem_limit: {{ monitoring_memory_limits.blackbox_exporter }}m
+    read_only: true
+    cap_drop: [ALL]
+    logging: *logging
+
+  # Per-container CPU, memory, network and disk I/O.
+  cadvisor:
+    image: {{ monitoring_images.cadvisor }}
+    container_name: cadvisor
+    restart: unless-stopped
+    command:
+      - --docker_only=true
+      - --housekeeping_interval=30s
+      - --enable_metrics=cpu,memory,network,diskIO,oom_event
+      - --store_container_labels=false
+      - --whitelisted_container_labels=com.docker.compose.project,com.docker.compose.service
+    environment:
+      GOMEMLIMIT: "{{ (monitoring_memory_limits.cadvisor * 0.8) | int }}MiB"
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker:/var/lib/docker:ro
+    devices:
+      - /dev/kmsg
+    networks: [{{ monitoring_network }}]
+    mem_limit: {{ monitoring_memory_limits.cadvisor }}m
+    logging: *logging
+
+  # Host network and PID namespace so network and process metrics are the host's.
+  node-exporter:
+    image: {{ monitoring_images.node_exporter }}
+    container_name: node-exporter
+    restart: unless-stopped
+    command:
+      - --path.rootfs=/host
+      - --web.listen-address=127.0.0.1:9100
+      - --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|run|var/lib/docker/.+)($|/)
+    environment:
+      GOMEMLIMIT: "{{ (monitoring_memory_limits.node_exporter * 0.8) | int }}MiB"
+    volumes:
+      - /:/host:ro,rslave
+    network_mode: host
+    pid: host
+    mem_limit: {{ monitoring_memory_limits.node_exporter }}m
+    read_only: true
+    cap_drop: [ALL]
+    logging: *logging
+
+  # Collector: scrapes host-side metrics and ships logs. Needs the Docker
+  # socket (read-only mount, but the socket itself is root-equivalent) and
+  # the journal, so it runs as root on the host network, listening on localhost.
+  alloy:
+    image: {{ monitoring_images.alloy }}
+    container_name: alloy
+    restart: unless-stopped
+    command:
+      - run
+      - --server.http.listen-addr=127.0.0.1:12345
+      - --storage.path=/var/lib/alloy/data
+      - --disable-reporting
+      - /etc/alloy/config.alloy
+    environment:
+      GOMEMLIMIT: "{{ (monitoring_memory_limits.alloy * 0.8) | int }}MiB"
+    volumes:
+      - ./alloy:/etc/alloy:ro
+      - alloy_data:/var/lib/alloy/data
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /var/log/journal:/var/log/journal:ro
+      - /run/log/journal:/run/log/journal:ro
+      - /etc/machine-id:/etc/machine-id:ro
+    network_mode: host
+    mem_limit: {{ monitoring_memory_limits.alloy }}m
+    logging: *logging
+
+volumes:
+  prometheus_data:
+  alertmanager_data:
+  loki_data:
+  grafana_data:
+  alloy_data:
+
+networks:
+  {{ monitoring_network }}:
+    name: {{ monitoring_network }}
+{% for net in (monitoring_extra_networks + monitoring_grafana_networks) | unique %}
+  {{ net }}:
+    external: true
+{% endfor %}

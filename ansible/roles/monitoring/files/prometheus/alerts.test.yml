@@ -1,0 +1,92 @@
+# promtool test rules alerts.test.yml
+rule_files:
+  - alerts.yml
+
+evaluation_interval: 1m
+
+tests:
+  - name: host down fires after 2 minutes, not before
+    interval: 1m
+    input_series:
+      - series: 'up{job="node", instance="srv"}'
+        values: "1 0 0 0 0"
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: HostDown
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: HostDown
+        exp_alerts:
+          - exp_labels: {severity: critical, job: node, instance: srv}
+            exp_annotations:
+              summary: "node_exporter on srv is not responding"
+
+  - name: missing host metrics fire
+    interval: 1m
+    input_series:
+      - series: 'up{job="prometheus", instance="localhost:9090"}'
+        values: "1x15"
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: HostMetricsMissing
+        exp_alerts:
+          - exp_labels: {severity: critical, job: node}
+            exp_annotations:
+              summary: "No host metrics for 10 minutes (Alloy or node_exporter down)"
+
+  - name: disk 90% full is a warning, 97% full is critical
+    interval: 1m
+    input_series:
+      - series: 'node_filesystem_avail_bytes{instance="srv", mountpoint="/", fstype="ext4"}'
+        values: "10x15 3x15"
+      - series: 'node_filesystem_size_bytes{instance="srv", mountpoint="/", fstype="ext4"}'
+        values: "100x30"
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: HostDiskSpaceLow
+        exp_alerts:
+          - exp_labels: {severity: warning, instance: srv, mountpoint: /, fstype: ext4}
+            exp_annotations:
+              summary: "/ on srv is more than 85% full"
+      - eval_time: 25m
+        alertname: HostDiskSpaceLow
+        exp_alerts:
+          - exp_labels: {severity: warning, instance: srv, mountpoint: /, fstype: ext4}
+            exp_annotations:
+              summary: "/ on srv is more than 85% full"
+          - exp_labels: {severity: critical, instance: srv, mountpoint: /, fstype: ext4}
+            exp_annotations:
+              summary: "/ on srv is more than 95% full"
+
+  - name: tmpfs is ignored
+    interval: 1m
+    input_series:
+      - series: 'node_filesystem_avail_bytes{instance="srv", mountpoint="/run", fstype="tmpfs"}'
+        values: "1x20"
+      - series: 'node_filesystem_size_bytes{instance="srv", mountpoint="/run", fstype="tmpfs"}'
+        values: "100x20"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: HostDiskSpaceLow
+        exp_alerts: []
+
+  - name: endpoint down and certificate expiring
+    interval: 1m
+    input_series:
+      - series: 'probe_success{job="probe_http", instance="https://example.com"}'
+        values: "1 0 0 0 0 0"
+      - series: 'probe_ssl_earliest_cert_expiry{job="probe_http", instance="https://example.com"}'
+        values: "864000+0x90"  # 10 days after t=0
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: EndpointDown
+        exp_alerts:
+          - exp_labels: {severity: critical, job: probe_http, instance: "https://example.com"}
+            exp_annotations:
+              summary: "https://example.com is not responding with 2xx"
+      - eval_time: 90m
+        alertname: TlsCertificateExpiring
+        exp_alerts:
+          - exp_labels: {severity: warning, job: probe_http, instance: "https://example.com"}
+            exp_annotations:
+              summary: "TLS certificate of https://example.com expires in 10 days"

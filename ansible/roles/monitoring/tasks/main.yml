@@ -1,0 +1,199 @@
+---
+- name: Validate monitoring settings
+  ansible.builtin.assert:
+    that:
+      - monitoring_alert_receiver in ['discord', 'telegram', 'none']
+      - monitoring_proxy_mode in ['managed', 'external', 'none']
+      - monitoring_proxy_mode != 'external' or monitoring_external_caddy_container | length > 0
+      - monitoring_alert_receiver != 'telegram' or (monitoring_telegram_chat_id | int) != 0
+    quiet: true
+
+- name: Create monitoring directories
+  ansible.builtin.file:
+    path: "{{ monitoring_dir }}/{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - ""
+    - prometheus
+    - prometheus/rules
+    - alertmanager
+    - loki
+    - blackbox
+    - alloy
+    - grafana/provisioning/datasources
+    - grafana/provisioning/dashboards
+    # Unused, but Grafana logs an error at startup when they are missing.
+    - grafana/provisioning/plugins
+    - grafana/provisioning/alerting
+    - grafana/dashboards
+
+- name: Create secrets directory
+  ansible.builtin.file:
+    path: "{{ monitoring_dir }}/secrets"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+# Single files are bind-mounted into containers, which do not traverse the
+# 0700 directory, so 0444 here is not readable by other host users.
+- name: Generate Grafana admin password (first run only)
+  ansible.builtin.copy:
+    content: "{{ lookup('ansible.builtin.password', '/dev/null', length=32, chars=['ascii_letters', 'digits']) }}"
+    dest: "{{ monitoring_dir }}/secrets/grafana_admin_password"
+    owner: root
+    group: root
+    mode: "0444"
+    force: false
+  no_log: true
+
+- name: Store Discord webhook URL
+  ansible.builtin.copy:
+    content: "{{ monitoring_discord_webhook_url }}"
+    dest: "{{ monitoring_dir }}/secrets/discord_webhook_url"
+    owner: root
+    group: root
+    mode: "0444"
+  when: monitoring_discord_webhook_url | length > 0
+  no_log: true
+  notify: Recreate alertmanager
+
+- name: Store Telegram bot token
+  ansible.builtin.copy:
+    content: "{{ monitoring_telegram_bot_token }}"
+    dest: "{{ monitoring_dir }}/secrets/telegram_bot_token"
+    owner: root
+    group: root
+    mode: "0444"
+  when: monitoring_telegram_bot_token | length > 0
+  no_log: true
+  notify: Recreate alertmanager
+
+- name: Check that the alert receiver has its secret
+  ansible.builtin.stat:
+    path: "{{ monitoring_dir }}/secrets/{{ 'discord_webhook_url' if monitoring_alert_receiver == 'discord' else 'telegram_bot_token' }}"
+  register: monitoring_receiver_secret
+  when: monitoring_alert_receiver != 'none'
+
+- name: Fail early if the receiver secret is missing
+  ansible.builtin.assert:
+    that: monitoring_receiver_secret.stat.exists or ansible_check_mode
+    fail_msg: >-
+      monitoring_alert_receiver={{ monitoring_alert_receiver }} needs
+      MONITORING_DISCORD_WEBHOOK_URL or MONITORING_TELEGRAM_BOT_TOKEN in the environment on the first run.
+    quiet: true
+  when: monitoring_alert_receiver != 'none'
+
+- name: Render Prometheus config
+  ansible.builtin.template:
+    src: prometheus.yml.j2
+    dest: "{{ monitoring_dir }}/prometheus/prometheus.yml"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload prometheus
+
+- name: Copy alert rules
+  ansible.builtin.copy:
+    src: prometheus/alerts.yml
+    dest: "{{ monitoring_dir }}/prometheus/rules/alerts.yml"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload prometheus
+
+- name: Render Alertmanager config
+  ansible.builtin.template:
+    src: alertmanager.yml.j2
+    dest: "{{ monitoring_dir }}/alertmanager/alertmanager.yml"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload alertmanager
+
+- name: Render Loki config
+  ansible.builtin.template:
+    src: loki.yaml.j2
+    dest: "{{ monitoring_dir }}/loki/loki.yaml"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart loki
+
+- name: Render blackbox_exporter config
+  ansible.builtin.template:
+    src: blackbox.yml.j2
+    dest: "{{ monitoring_dir }}/blackbox/blackbox.yml"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload blackbox
+
+- name: Render Alloy config
+  ansible.builtin.template:
+    src: config.alloy.j2
+    dest: "{{ monitoring_dir }}/alloy/config.alloy"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload alloy
+
+- name: Render Grafana provisioning
+  ansible.builtin.template:
+    src: "grafana/{{ item }}.j2"
+    dest: "{{ monitoring_dir }}/grafana/provisioning/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - datasources/datasources.yml
+    - dashboards/dashboards.yml
+  notify: Restart grafana
+
+# Grafana re-reads dashboard files every 30 s, no restart needed.
+- name: Copy Grafana dashboards
+  ansible.builtin.copy:
+    src: dashboards/
+    dest: "{{ monitoring_dir }}/grafana/dashboards/"
+    owner: root
+    group: root
+    mode: "0644"
+    directory_mode: "0755"
+
+- name: Render compose file
+  ansible.builtin.template:
+    src: compose.yaml.j2
+    dest: "{{ monitoring_dir }}/compose.yaml"
+    owner: root
+    group: root
+    mode: "0644"
+  register: monitoring_compose_file
+
+# On a first --check run the compose file does not exist yet, so there is
+# nothing for compose to diff against.
+- name: Start monitoring stack
+  community.docker.docker_compose_v2:
+    project_src: "{{ monitoring_dir }}"
+    state: present
+    pull: missing
+    remove_orphans: true
+  when: not (ansible_check_mode and monitoring_compose_file is changed)
+
+- name: Validate Prometheus config and rules inside the container
+  ansible.builtin.command:
+    cmd: docker exec prometheus promtool check config /etc/prometheus/prometheus.yml
+  changed_when: false
+
+- name: Validate Alertmanager config inside the container
+  ansible.builtin.command:
+    cmd: docker exec alertmanager amtool check-config /etc/alertmanager/alertmanager.yml
+  changed_when: false
+
+- name: Expose Grafana through an existing Caddy
+  ansible.builtin.include_tasks: external_caddy.yml
+  when:
+    - monitoring_proxy_mode == 'external'
+    - monitoring_grafana_domain | length > 0
