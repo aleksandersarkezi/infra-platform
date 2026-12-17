@@ -63,9 +63,10 @@
 
 - name: Show public dashboard links
   ansible.builtin.debug:
-    msg: >-
-      {{ item.dashboardUid }}:
-      {{ ('https://' ~ monitoring_grafana_domain) if monitoring_grafana_domain else ('http://' ~ monitoring_grafana_publish) }}/public-dashboards/{{ item.accessToken }}
+    msg: "{{ item.dashboardUid }}: {{ monitoring_grafana_url }}/public-dashboards/{{ item.accessToken }}"
   loop: "{{ monitoring_public_after.json.publicDashboards }}"
   loop_control:
     label: "{{ item.dashboardUid }}"
+  vars:
+    monitoring_grafana_url: >-
+      {{ ('https://' ~ monitoring_grafana_domain) if monitoring_grafana_domain else ('http://' ~ monitoring_grafana_publish) }}
