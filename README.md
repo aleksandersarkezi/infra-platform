@@ -5,9 +5,9 @@
 
 A production-style web server built entirely from code. **Terraform** creates a VPS on Hetzner Cloud, a firewall and Cloudflare DNS records. **Ansible** then hardens and configures it: SSH, users, automatic security updates, fail2ban, Docker and Caddy as an HTTPS reverse proxy, plus a full **monitoring stack**: Prometheus, Grafana, Loki, Alertmanager and exporters, with provisioned dashboards and unit-tested alert rules.
 
-One `terraform apply` plus one `ansible-playbook` takes you from nothing to a hardened server with HTTPS. Running the playbook again changes nothing, and CI checks that on every change.
+One `terraform apply` plus one `ansible-playbook` is designed to take you from nothing to a hardened server with HTTPS. Running the playbook again changes nothing, and CI checks that on every change.
 
-It runs my own server: the [sitecheck](https://github.com/aleksandersarkezi/sitecheck) service and [aleksandersarkezi.com](https://aleksandersarkezi.com) are monitored by this stack, with dashboards at [grafana.aleksandersarkezi.com](https://grafana.aleksandersarkezi.com) and alerts to Discord. Backups are the next layer (see [Roadmap](#roadmap)).
+Ansible configures my own server, where the [sitecheck](https://github.com/aleksandersarkezi/sitecheck) service and [aleksandersarkezi.com](https://aleksandersarkezi.com) are monitored by this stack, with dashboards at [grafana.aleksandersarkezi.com](https://grafana.aleksandersarkezi.com) and alerts to Discord. That server existed before this repo, so Terraform did not create it: the Terraform code is tested in CI with mocked providers but has not provisioned a production server yet. Backups are the next layer (see [Roadmap](#roadmap)).
 
 ## Architecture
 

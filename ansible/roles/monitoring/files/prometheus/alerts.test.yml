@@ -90,3 +90,155 @@ tests:
           - exp_labels: {severity: warning, job: probe_http, instance: "https://example.com"}
             exp_annotations:
               summary: "TLS certificate of https://example.com expires in 10 days"
+
+  - name: certificate expiring in 2 days is critical
+    interval: 1m
+    input_series:
+      - series: 'probe_ssl_earliest_cert_expiry{job="probe_http", instance="https://example.com"}'
+        values: "172800+0x90"  # 2 days after t=0
+    alert_rule_test:
+      - eval_time: 30m  # the warning rule needs 1h, so only critical fires
+        alertname: TlsCertificateExpiring
+        exp_alerts:
+          - exp_labels: {severity: critical, job: probe_http, instance: "https://example.com"}
+            exp_annotations:
+              summary: "TLS certificate of https://example.com expires in 2.0 days"
+
+  - name: high CPU fires after 15 minutes
+    interval: 1m
+    input_series:
+      - series: 'node_cpu_seconds_total{instance="srv", cpu="0", mode="idle"}'
+        values: "0+3x40"  # idle 5% of the time
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HostHighCpu
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: HostHighCpu
+        exp_alerts:
+          - exp_labels: {severity: warning, instance: srv}
+            exp_annotations:
+              summary: "CPU on srv above 90% for 15 minutes (95%)"
+
+  - name: low memory fires after 10 minutes
+    interval: 1m
+    input_series:
+      - series: 'node_memory_MemAvailable_bytes{instance="srv"}'
+        values: "5x20"
+      - series: 'node_memory_MemTotal_bytes{instance="srv"}'
+        values: "100x20"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: HostLowMemory
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: HostLowMemory
+        exp_alerts:
+          - exp_labels: {severity: warning, instance: srv}
+            exp_annotations:
+              summary: "Less than 10% memory available on srv"
+
+  - name: kernel OOM kill fires, then clears
+    interval: 1m
+    input_series:
+      - series: 'node_vmstat_oom_kill{instance="srv"}'
+        values: "0x5 1x30"
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: HostOomKill
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: HostOomKill
+        exp_alerts:
+          - exp_labels: {severity: warning, instance: srv}
+            exp_annotations:
+              summary: "The kernel killed a process for lack of memory on srv"
+      - eval_time: 30m
+        alertname: HostOomKill
+        exp_alerts: []
+
+  - name: disk filling up fires, a stable disk does not
+    interval: 1m
+    input_series:
+      # Loses 0.05 per minute (72 a day) with less than 40 left.
+      - series: 'node_filesystem_avail_bytes{instance="srv", mountpoint="/", fstype="ext4"}'
+        values: "39-0.05x120"
+      - series: 'node_filesystem_size_bytes{instance="srv", mountpoint="/", fstype="ext4"}'
+        values: "100x120"
+      - series: 'node_filesystem_avail_bytes{instance="srv", mountpoint="/data", fstype="ext4"}'
+        values: "30x120"
+      - series: 'node_filesystem_size_bytes{instance="srv", mountpoint="/data", fstype="ext4"}'
+        values: "100x120"
+    alert_rule_test:
+      - eval_time: 100m
+        alertname: HostDiskWillFillIn24h
+        exp_alerts:
+          - exp_labels: {severity: warning, instance: srv, mountpoint: /, fstype: ext4}
+            exp_annotations:
+              summary: "/ on srv will be full within 24 hours at the current rate"
+
+  - name: container near its limit fires, one without a limit does not
+    interval: 1m
+    input_series:
+      - series: 'container_memory_working_set_bytes{name="app"}'
+        values: "95x20"
+      - series: 'container_spec_memory_limit_bytes{name="app"}'
+        values: "100x20"
+      - series: 'container_memory_working_set_bytes{name="unlimited"}'
+        values: "95x20"
+      - series: 'container_spec_memory_limit_bytes{name="unlimited"}'
+        values: "0x20"
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: ContainerNearMemoryLimit
+        exp_alerts:
+          - exp_labels: {severity: warning, name: app}
+            exp_annotations:
+              summary: "Container app is using more than 90% of its memory limit"
+
+  - name: container OOM kill fires
+    interval: 1m
+    input_series:
+      - series: 'container_oom_events_total{name="app"}'
+        values: "0x5 1x10"
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: ContainerOomKilled
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: ContainerOomKilled
+        exp_alerts:
+          - exp_labels: {severity: warning, name: app}
+            exp_annotations:
+              summary: "Container app hit its memory limit and was OOM-killed"
+
+  - name: scrape target down fires, node is left to HostDown
+    interval: 1m
+    input_series:
+      - series: 'up{job="loki", instance="loki:3100"}'
+        values: "0x15"
+      - series: 'up{job="node", instance="srv"}'
+        values: "0x15"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: ScrapeTargetDown
+        exp_alerts:
+          - exp_labels: {severity: warning, job: loki, instance: "loki:3100"}
+            exp_annotations:
+              summary: "Prometheus cannot scrape loki (loki:3100)"
+
+  - name: failing notifications fire after 10 minutes
+    interval: 1m
+    input_series:
+      - series: 'alertmanager_notifications_failed_total{integration="discord"}'
+        values: "0+1x30"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: AlertmanagerNotificationsFailing
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: AlertmanagerNotificationsFailing
+        exp_alerts:
+          - exp_labels: {severity: warning, integration: discord}
+            exp_annotations:
+              summary: "Alertmanager fails to deliver to discord"
