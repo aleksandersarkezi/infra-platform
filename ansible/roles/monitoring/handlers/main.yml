@@ -2,24 +2,28 @@
 # Prometheus, Alertmanager, blackbox_exporter and Alloy re-read their config
 # on SIGHUP. A broken config is rejected and the old one keeps running; the
 # promtool/amtool checks in tasks/main.yml catch it.
+#
+# The signal is sent from inside the container on purpose: `docker kill`, even
+# with HUP, makes Docker mark the container as manually stopped, and then
+# `restart: unless-stopped` does not start it after the next reboot.
 - name: Reload prometheus
   ansible.builtin.command:
-    cmd: docker kill --signal=HUP prometheus
+    cmd: docker exec prometheus kill -HUP 1
   changed_when: true
 
 - name: Reload alertmanager
   ansible.builtin.command:
-    cmd: docker kill --signal=HUP alertmanager
+    cmd: docker exec alertmanager kill -HUP 1
   changed_when: true
 
 - name: Reload alloy
   ansible.builtin.command:
-    cmd: docker kill --signal=HUP alloy
+    cmd: docker exec alloy kill -HUP 1
   changed_when: true
 
 - name: Reload blackbox
   ansible.builtin.command:
-    cmd: docker kill --signal=HUP blackbox-exporter
+    cmd: docker exec blackbox-exporter kill -HUP 1
   changed_when: true
 
 - name: Restart loki

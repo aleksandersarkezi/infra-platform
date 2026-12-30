@@ -28,7 +28,9 @@ jobs:
 
       - name: Install collections
         working-directory: ansible
-        run: ansible-galaxy collection install -r requirements.yml
+        run: |
+          ansible-galaxy collection install -r requirements.yml \
+            || ansible-galaxy collection install --no-deps -r requirements-git.yml
 
       - name: yamllint
         run: yamllint --strict .
@@ -80,12 +82,18 @@ jobs:
 
       - name: Install collections
         working-directory: ansible
-        run: ansible-galaxy collection install -r requirements.yml
+        run: |
+          ansible-galaxy collection install -r requirements.yml \
+            || ansible-galaxy collection install --no-deps -r requirements-git.yml
 
       # The runner ships Docker from Microsoft's moby packages, which conflict
       # with docker-ce. A real Hetzner server starts clean.
       - name: Remove preinstalled moby packages
         run: sudo apt-get purge -y 'moby-*' && sudo rm -rf /etc/docker
+
+      # A changed URL would recreate Alertmanager, so both runs get the same one.
+      - name: Set heartbeat URL for the test sink
+        run: echo "MONITORING_HEARTBEAT_URL=http://heartbeat-sink:8080/ping" >> "$GITHUB_ENV"
 
       - name: First run
         working-directory: ansible
@@ -142,3 +150,40 @@ jobs:
           for ds in prometheus loki; do g "/api/datasources/uid/$ds/health" | jq -e '.status == "OK"'; done
           test "$(g '/api/search?type=dash-db' | jq length)" -ge 4
           docker stats --no-stream --format '{{.Name}}\t{{.MemUsage}}'
+
+      - name: Heartbeat reaches an external receiver
+        run: |
+          docker run -d --name heartbeat-sink --network monitoring caddy:2-alpine \
+            caddy respond --listen :8080 --access-log ok
+          for i in $(seq 1 36); do
+            docker logs heartbeat-sink 2>&1 | grep -q '"uri":"/ping"' && exit 0
+            sleep 5
+          done
+          docker logs alertmanager --tail 20
+          echo "::error::no heartbeat within 3 minutes"; exit 1
+
+      # Regression test for an outage: containers reloaded with `docker kill
+      # --signal=HUP` counted as manually stopped and stayed down after a reboot.
+      - name: Config reloads keep the restart policy, logs survive a Docker restart
+        working-directory: ansible
+        run: |
+          set -euo pipefail
+          for f in prometheus/prometheus.yml alertmanager/alertmanager.yml blackbox/blackbox.yml alloy/config.alloy; do
+            echo | sudo tee -a "/opt/monitoring/$f" > /dev/null
+          done
+          ansible-playbook -i tests/ci-inventory.yml site.yml --tags monitoring | tee reload.log
+          test "$(grep -c 'RUNNING HANDLER \[monitoring : Reload' reload.log)" -ge 4
+          for c in prometheus alertmanager blackbox-exporter alloy; do
+            id=$(docker inspect -f '{{.Id}}' "$c")
+            sudo jq -e '.HasBeenManuallyStopped == false' "/var/lib/docker/containers/$id/config.v2.json" > /dev/null \
+              || { echo "::error::$c would not start after a reboot"; exit 1; }
+          done
+          sudo systemctl restart docker
+          docker run --rm --name after-restart caddy:2-alpine sh -c 'for i in $(seq 1 90); do echo still-logging; sleep 1; done' > /dev/null &
+          for i in $(seq 1 24); do
+            n=$(curl -fsSG http://127.0.0.1:3100/loki/api/v1/query \
+              --data-urlencode 'query=count_over_time({container="after-restart"}[5m])' | jq '.data.result | length' || echo 0)
+            [ "${n:-0}" -ge 1 ] && exit 0
+            sleep 5
+          done
+          echo "::error::no container logs after a Docker restart"; exit 1

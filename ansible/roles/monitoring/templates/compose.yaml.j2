@@ -63,6 +63,9 @@ services:
 {% elif monitoring_alert_receiver == 'telegram' %}
       - ./secrets/telegram_bot_token:/run/secrets/telegram_bot_token:ro
 {% endif %}
+{% if monitoring_heartbeat_enabled %}
+      - ./secrets/heartbeat_url:/run/secrets/heartbeat_url:ro
+{% endif %}
     ports:
       - "127.0.0.1:9093:9093"
     networks: [{{ monitoring_network }}]
@@ -204,7 +207,9 @@ services:
     volumes:
       - ./alloy:/etc/alloy:ro
       - alloy_data:/var/lib/alloy/data
-      - /var/run/docker.sock:/var/run/docker.sock:ro
+      # The directory, not docker.sock itself: Docker creates a new socket when it
+      # restarts (e.g. after an upgrade), and a file mount keeps the dead one.
+      - /run:/host/run:ro
       - /var/log/journal:/var/log/journal:ro
       - /run/log/journal:/run/log/journal:ro
       - /etc/machine-id:/etc/machine-id:ro
