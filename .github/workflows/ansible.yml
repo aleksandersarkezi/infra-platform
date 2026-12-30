@@ -95,6 +95,9 @@ jobs:
       - name: Set heartbeat URL for the test sink
         run: echo "MONITORING_HEARTBEAT_URL=http://heartbeat-sink:8080/ping" >> "$GITHUB_ENV"
 
+      - name: Set a token for the off-host log copy
+        run: echo "MONITORING_OFFSITE_LOGS_TOKEN=test" >> "$GITHUB_ENV"
+
       - name: First run
         working-directory: ansible
         run: ansible-playbook -i tests/ci-inventory.yml site.yml --diff
@@ -143,6 +146,7 @@ jobs:
           done
           echo "Loki jobs: $jobs"
           [[ "$jobs" == *docker* && "$jobs" == *journal* ]]
+          curl -fsS http://127.0.0.1:12345/metrics | grep -E '^loki_write_sent_entries_total.*loki.write.offsite.* [1-9]'
           # Grafana: login works, datasources answer, dashboards are provisioned.
           pass=$(sudo cat /opt/monitoring/secrets/grafana_admin_password)
           g() { curl -fsS -u "admin:$pass" "http://127.0.0.1:3000$1"; }

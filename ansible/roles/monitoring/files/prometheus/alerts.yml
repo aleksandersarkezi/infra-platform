@@ -145,3 +145,13 @@ groups:
           severity: warning
         annotations:
           summary: "Alertmanager fails to deliver to {{ $labels.integration }}"
+
+      # Exists only where the off-host log copy is on. Losing it goes unnoticed
+      # otherwise: the local logs keep working.
+      - alert: OffsiteLogsFailing
+        expr: sum by (host) (increase(loki_write_dropped_entries_total{component_id="loki.write.offsite"}[10m])) > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Logs are not reaching the copy at {{ $labels.host }}"

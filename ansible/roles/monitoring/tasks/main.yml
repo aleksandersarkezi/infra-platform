@@ -107,6 +107,35 @@
   ansible.builtin.set_fact:
     monitoring_heartbeat_enabled: "{{ monitoring_heartbeat_secret.stat.exists or monitoring_heartbeat_url | length > 0 }}"
 
+- name: Store the token for the off-host log copy
+  ansible.builtin.copy:
+    content: "{{ monitoring_offsite_logs_token }}"
+    dest: "{{ monitoring_dir }}/secrets/offsite_logs_token"
+    owner: root
+    group: root
+    mode: "0444"
+  when: monitoring_offsite_logs_token | length > 0
+  no_log: true
+  notify: Recreate alloy
+
+- name: Check for a stored off-host log token
+  ansible.builtin.stat:
+    path: "{{ monitoring_dir }}/secrets/offsite_logs_token"
+  register: monitoring_offsite_logs_secret
+  when: monitoring_offsite_logs_url | length > 0
+
+# Without the file Docker would create a directory in its place.
+- name: Fail early if the off-host log copy has no user or token
+  ansible.builtin.assert:
+    that:
+      - monitoring_offsite_logs_user | string | length > 0
+      - monitoring_offsite_logs_secret.stat.exists or ansible_check_mode
+    fail_msg: >-
+      monitoring_offsite_logs_url needs monitoring_offsite_logs_user, and
+      MONITORING_OFFSITE_LOGS_TOKEN in the environment on the first run.
+    quiet: true
+  when: monitoring_offsite_logs_url | length > 0
+
 - name: Render Prometheus config
   ansible.builtin.template:
     src: prometheus.yml.j2
