@@ -253,3 +253,23 @@ tests:
           - exp_labels: {severity: none}
             exp_annotations:
               summary: "Heartbeat: the alerting pipeline works"
+
+  - name: a failing off-host log copy fires, a short one and the local one do not
+    interval: 1m
+    input_series:
+      - series: 'loki_write_dropped_entries_total{component_id="loki.write.offsite", host="logs.example", reason="ingester_error"}'
+        values: "0x5 0+10x40"
+      - series: 'loki_write_dropped_entries_total{component_id="loki.write.offsite", host="short.example", reason="ingester_error"}'
+        values: "0x5 10x40"
+      - series: 'loki_write_dropped_entries_total{component_id="loki.write.local", host="127.0.0.1:3100", reason="ingester_error"}'
+        values: "0+10x45"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: OffsiteLogsFailing
+        exp_alerts: []
+      - eval_time: 40m
+        alertname: OffsiteLogsFailing
+        exp_alerts:
+          - exp_labels: {severity: warning, host: logs.example}
+            exp_annotations:
+              summary: "Logs are not reaching the copy at logs.example"

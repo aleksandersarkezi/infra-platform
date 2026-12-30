@@ -32,6 +32,16 @@ monitoring_prometheus_retention_size: 2GB
 # intrusion found weeks later can still be traced in the access logs.
 monitoring_loki_retention: 1440h
 
+# --- Log copy off the host ---
+# Whoever gets root on this server can delete the local logs. With a URL set,
+# Alloy also sends every log line to a second Loki (e.g. Grafana Cloud). Use a
+# token that can only write (scope logs:write), so it can't delete the copy.
+monitoring_offsite_logs_url: "" # e.g. https://logs-prod-012.grafana.net/loki/api/v1/push
+monitoring_offsite_logs_user: ""
+# From the environment, stored on the server like the alerting secrets below;
+# empty keeps the stored value.
+monitoring_offsite_logs_token: "{{ lookup('ansible.builtin.env', 'MONITORING_OFFSITE_LOGS_TOKEN') }}"
+
 # --- Grafana ---
 # Public hostname. Empty: Grafana is only reachable through an SSH tunnel.
 monitoring_grafana_domain: ""

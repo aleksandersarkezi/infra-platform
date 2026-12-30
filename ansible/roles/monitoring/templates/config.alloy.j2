@@ -40,6 +40,25 @@ loki.write "local" {
   }
   external_labels = {host = "{{ inventory_hostname }}"}
 }
+{% if monitoring_offsite_logs_url %}
+
+// A copy that root on this host can't delete. Retries are short on purpose: a
+// slow remote must not hold back the local copy above.
+loki.write "offsite" {
+  endpoint {
+    url                 = "{{ monitoring_offsite_logs_url }}"
+    remote_timeout      = "5s"
+    max_backoff_period  = "5s"
+    max_backoff_retries = 3
+
+    basic_auth {
+      username      = "{{ monitoring_offsite_logs_user }}"
+      password_file = "/etc/offsite_logs_token"
+    }
+  }
+  external_labels = {host = "{{ inventory_hostname }}"}
+}
+{% endif %}
 
 // Container logs, labelled with container name and compose project/service.
 // The socket is reached through its directory, see the volumes in compose.yaml.
@@ -72,7 +91,7 @@ loki.source.docker "containers" {
   targets       = discovery.docker.containers.targets
   labels        = {job = "docker"}
   relabel_rules = discovery.relabel.containers.rules
-  forward_to    = [loki.write.local.receiver]
+  forward_to    = [loki.write.local.receiver{{ ', loki.write.offsite.receiver' if monitoring_offsite_logs_url }}]
 }
 
 // systemd journal: sshd, fail2ban, unattended-upgrades, docker, kernel.
@@ -99,5 +118,5 @@ loki.source.journal "system" {
   max_age       = "12h"
   labels        = {job = "journal"}
   relabel_rules = loki.relabel.journal.rules
-  forward_to    = [loki.write.local.receiver]
+  forward_to    = [loki.write.local.receiver{{ ', loki.write.offsite.receiver' if monitoring_offsite_logs_url }}]
 }

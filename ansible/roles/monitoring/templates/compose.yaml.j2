@@ -213,6 +213,9 @@ services:
       - /var/log/journal:/var/log/journal:ro
       - /run/log/journal:/run/log/journal:ro
       - /etc/machine-id:/etc/machine-id:ro
+{% if monitoring_offsite_logs_url %}
+      - ./secrets/offsite_logs_token:/etc/offsite_logs_token:ro
+{% endif %}
     network_mode: host
     mem_limit: {{ monitoring_memory_limits.alloy }}m
     logging: *logging

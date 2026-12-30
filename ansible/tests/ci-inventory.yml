@@ -18,3 +18,6 @@ all:
       monitoring_probe_targets:
         - http://prometheus:9090/-/healthy
       monitoring_alert_receiver: none
+      # The "off-host" copy goes to the same Loki here; only the pipeline is tested.
+      monitoring_offsite_logs_url: http://127.0.0.1:3100/loki/api/v1/push
+      monitoring_offsite_logs_user: "123"

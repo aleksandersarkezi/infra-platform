@@ -45,6 +45,13 @@
   changed_when: true
   when: not ansible_check_mode
 
+- name: Recreate alloy
+  ansible.builtin.command:
+    cmd: docker compose up -d --force-recreate alloy
+    chdir: "{{ monitoring_dir }}"
+  changed_when: true
+  when: not ansible_check_mode
+
 # Graceful: a config Caddy rejects leaves the running one in place.
 - name: Reload external caddy
   ansible.builtin.command:
