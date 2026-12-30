@@ -25,7 +25,8 @@ unattended_upgrades_reboot: true
 unattended_upgrades_reboot_time: "04:00"
 
 # --- docker ---
-docker_users: ["{{ admin_user }}"]
+# Nobody: the docker group equals root without a password. Use `sudo docker`.
+docker_users: []
 
 # --- caddy ---
 caddy_acme_email: ""
