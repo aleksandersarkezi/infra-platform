@@ -341,7 +341,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "node_load5{instance=~\"$instance\"} / count(node_cpu_seconds_total{mode=\"idle\",instance=~\"$instance\"})"
+          "expr": "node_load5{instance=~\"$instance\"} / on(instance) count by(instance) (node_cpu_seconds_total{mode=\"idle\",instance=~\"$instance\"})"
         }
       ],
       "fieldConfig": {
