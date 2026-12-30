@@ -42,6 +42,15 @@
   loop_control:
     label: "{{ item.key }}"
 
+# Without this, bash history has no times and is of little use after an incident.
+- name: Record command times in bash history
+  ansible.builtin.copy:
+    dest: /etc/profile.d/history-time.sh
+    content: "export HISTTIMEFORMAT='%F %T '\n"
+    owner: root
+    group: root
+    mode: "0644"
+
 - name: Configure swap file
   when: common_swap_size_mb | int > 0
   block:
