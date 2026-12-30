@@ -242,3 +242,14 @@ tests:
           - exp_labels: {severity: warning, integration: discord}
             exp_annotations:
               summary: "Alertmanager fails to deliver to discord"
+
+  - name: watchdog always fires
+    interval: 1m
+    input_series: []
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: Watchdog
+        exp_alerts:
+          - exp_labels: {severity: none}
+            exp_annotations:
+              summary: "Heartbeat: the alerting pipeline works"

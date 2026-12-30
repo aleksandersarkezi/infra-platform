@@ -87,6 +87,26 @@
     quiet: true
   when: monitoring_alert_receiver != 'none'
 
+- name: Store heartbeat URL
+  ansible.builtin.copy:
+    content: "{{ monitoring_heartbeat_url }}"
+    dest: "{{ monitoring_dir }}/secrets/heartbeat_url"
+    owner: root
+    group: root
+    mode: "0444"
+  when: monitoring_heartbeat_url | length > 0
+  no_log: true
+  notify: Recreate alertmanager
+
+- name: Check for a stored heartbeat URL
+  ansible.builtin.stat:
+    path: "{{ monitoring_dir }}/secrets/heartbeat_url"
+  register: monitoring_heartbeat_secret
+
+- name: Enable the heartbeat when it has a URL
+  ansible.builtin.set_fact:
+    monitoring_heartbeat_enabled: "{{ monitoring_heartbeat_secret.stat.exists or monitoring_heartbeat_url | length > 0 }}"
+
 - name: Render Prometheus config
   ansible.builtin.template:
     src: prometheus.yml.j2

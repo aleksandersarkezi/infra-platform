@@ -73,3 +73,8 @@ monitoring_alert_receiver: none
 monitoring_discord_webhook_url: "{{ lookup('ansible.builtin.env', 'MONITORING_DISCORD_WEBHOOK_URL') }}"
 monitoring_telegram_bot_token: "{{ lookup('ansible.builtin.env', 'MONITORING_TELEGRAM_BOT_TOKEN') }}"
 monitoring_telegram_chat_id: 0
+# Ping URL of an external heartbeat check (e.g. Healthchecks.io), called about
+# every 5 minutes while Prometheus and Alertmanager work. The external service
+# alerts when the pings stop, e.g. because this whole stack is down.
+# Stored on the server like the secrets above; empty keeps the stored value.
+monitoring_heartbeat_url: "{{ lookup('ansible.builtin.env', 'MONITORING_HEARTBEAT_URL') }}"

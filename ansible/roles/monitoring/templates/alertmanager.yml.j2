@@ -5,6 +5,14 @@ route:
   group_wait: 30s
   group_interval: 5m
   repeat_interval: 4h
+  routes:
+    # Always firing. Goes only to the external heartbeat check, which raises
+    # the alarm when the pings stop.
+    - matchers: [alertname="Watchdog"]
+      receiver: {{ 'heartbeat' if monitoring_heartbeat_enabled else 'discard' }}
+      group_wait: 0s
+      group_interval: 1m
+      repeat_interval: 5m
 
 # A critical alert silences the warning of the same name on the same target
 # (e.g. "disk 95% full" replaces "disk 85% full").
@@ -14,6 +22,15 @@ inhibit_rules:
     equal: [alertname, instance]
 
 receivers:
+{% if monitoring_heartbeat_enabled %}
+  - name: heartbeat
+    webhook_configs:
+      - url_file: /run/secrets/heartbeat_url
+        # A "resolved" message would count as a ping, exactly when Prometheus is gone.
+        send_resolved: false
+{% else %}
+  - name: discard
+{% endif %}
 {% if monitoring_alert_receiver == 'discord' %}
   - name: discord
     discord_configs:
