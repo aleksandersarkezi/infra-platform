@@ -401,7 +401,7 @@
         "h": 8
       },
       "options": {
-        "alertInstanceLabelFilter": "",
+        "alertInstanceLabelFilter": "{alertname!=\"Watchdog\"}",
         "datasource": "Alertmanager",
         "groupMode": "default",
         "maxItems": 20,

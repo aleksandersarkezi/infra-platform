@@ -121,6 +121,15 @@ groups:
 
   - name: monitoring
     rules:
+      # Dead man's switch: always firing, proves that Prometheus and
+      # Alertmanager work. An external service alerts when it stops arriving.
+      - alert: Watchdog
+        expr: vector(1)
+        labels:
+          severity: none
+        annotations:
+          summary: "Heartbeat: the alerting pipeline works"
+
       - alert: ScrapeTargetDown
         expr: up{job!="node"} == 0
         for: 5m

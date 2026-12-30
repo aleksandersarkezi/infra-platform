@@ -5,9 +5,9 @@
 
 A production-style web server built entirely from code. **Terraform** creates a VPS on Hetzner Cloud, a firewall and Cloudflare DNS records. **Ansible** then hardens and configures it: SSH, users, automatic security updates, fail2ban, Docker and Caddy as an HTTPS reverse proxy, plus a full **monitoring stack**: Prometheus, Grafana, Loki, Alertmanager and exporters, with provisioned dashboards and unit-tested alert rules.
 
-One `terraform apply` plus one `ansible-playbook` takes you from nothing to a hardened server with HTTPS. Running the playbook again changes nothing, and CI checks that on every change.
+One `terraform apply` plus one `ansible-playbook` is designed to take you from nothing to a hardened server with HTTPS. Running the playbook again changes nothing, and CI checks that on every change.
 
-It runs my own server: the [sitecheck](https://github.com/aleksandersarkezi/sitecheck) service and [aleksandersarkezi.com](https://aleksandersarkezi.com) are monitored by this stack, with dashboards at [grafana.aleksandersarkezi.com](https://grafana.aleksandersarkezi.com) and alerts to Discord. Backups are the next layer (see [Roadmap](#roadmap)).
+Ansible configures my own server, where the [sitecheck](https://github.com/aleksandersarkezi/sitecheck) service and [aleksandersarkezi.com](https://aleksandersarkezi.com) are monitored by this stack, with dashboards at [grafana.aleksandersarkezi.com](https://grafana.aleksandersarkezi.com) and alerts to Discord. That server existed before this repo, so Terraform did not create it: the Terraform code is tested in CI with mocked providers but has not provisioned a production server yet. Backups are the next layer (see [Roadmap](#roadmap)).
 
 ## Architecture
 
@@ -95,7 +95,7 @@ Everything runs in Docker with memory limits. Only Caddy is reachable from the i
 | Metrics | Ansible `monitoring` | Prometheus, node_exporter, cAdvisor, Docker engine metrics, blackbox_exporter probes, scraping of app `/metrics` |
 | Logs | Ansible `monitoring` | Grafana Alloy ships container logs and the systemd journal to Loki |
 | Dashboards | Ansible `monitoring` | Grafana with provisioned datasources and four dashboards (host, containers, endpoints and alerts, logs) |
-| Alerting | Ansible `monitoring` | 15 Prometheus alert rules with `promtool` unit tests, Alertmanager to Discord or Telegram |
+| Alerting | Ansible `monitoring` | 16 Prometheus alert rules with `promtool` unit tests, Alertmanager to Discord or Telegram, external heartbeat |
 
 ## Design decisions
 
@@ -109,6 +109,8 @@ Everything runs in Docker with memory limits. Only Caddy is reachable from the i
 - **Alloy as the only host-level collector.** Prometheus runs on an isolated Docker network and cannot reach services bound to the host's `127.0.0.1` (node_exporter, Docker engine metrics). Instead of opening ports, Alloy runs on the host network, scrapes them and pushes the samples to Prometheus via remote write. The same agent ships logs, so there is one collector instead of node scraping plus Promtail (which is end-of-life).
 - **Alerts on symptoms and trends.** Besides thresholds ("disk 85% full") there is a `predict_linear` rule that fires a day *before* the disk fills, an alert for when host metrics stop arriving at all (otherwise a dead collector would look like silence), and certificate expiry alerts. Every rule is unit-tested with `promtool test rules` in CI.
 - **Sized for a small server.** Each container has a memory limit and Go services get `GOMEMLIMIT`; cAdvisor collects only CPU, memory, network, disk I/O and OOM events; Prometheus keeps 15 days capped at 2 GB, Loki 14 days. On my 4 GB server the whole stack adds about 650 MB of used memory, a third of it Grafana.
+- **A heartbeat for the monitoring itself.** Prometheus cannot report its own outage. An always-firing `Watchdog` alert pings an external check (e.g. Healthchecks.io) about every 5 minutes, and that service raises the alarm when the pings stop. It exists because of a real outage: after a reboot three containers stayed down for 12 days unnoticed.
+- **Config reloads run inside the container.** `docker kill --signal=HUP` makes Docker treat a container as manually stopped, so `restart: unless-stopped` skips it after the next reboot. The handlers use `docker exec ... kill -HUP 1`, and CI checks the flag.
 - **Status page stays external.** A status page on the same server goes down together with it, so public uptime checks run on an external service. blackbox_exporter covers the inside view (latency, HTTP status, certificate expiry) and feeds alerts.
 - **Secrets never in the repo or the logs.** The Grafana admin password is generated on the server on the first run; the Discord webhook or Telegram token is read from an environment variable, written to a root-only file and mounted into Alertmanager (`*_file` options). Tasks that touch them use `no_log`.
 - **Public dashboards instead of anonymous access.** The host and container dashboards are shared through Grafana's public dashboard links, so anyone can look at them without a login. Anonymous access would also let visitors query every datasource, including logs with visitor IPs; a public dashboard only runs its own panels' queries. The role creates and removes these links through the Grafana API (`monitoring_grafana_public_dashboards`), and CI checks that the rest of Grafana still requires a login.
@@ -179,6 +181,8 @@ ansible/
    ansible-playbook site.yml --tags monitoring \
      -e monitoring_grafana_domain=grafana.<your-domain> -e monitoring_alert_receiver=discord
    ```
+
+   To be told when the monitoring itself is down, create a check on an external heartbeat service (period 10 minutes, grace 10 minutes) and also export its ping URL as `MONITORING_HEARTBEAT_URL`.
 
    The Grafana admin password is generated on the first run: `sudo cat /opt/monitoring/secrets/grafana_admin_password`. Prometheus and Alertmanager are not public: `ssh -L 9090:127.0.0.1:9090 -L 9093:127.0.0.1:9093 deploy@<server>`.
 
