@@ -28,8 +28,9 @@ monitoring_memory_limits:
 monitoring_scrape_interval: 30s
 monitoring_prometheus_retention_time: 15d
 monitoring_prometheus_retention_size: 2GB
-# Loki log retention (hours; must be a multiple of 24h).
-monitoring_loki_retention: 336h
+# Loki log retention (hours; must be a multiple of 24h). 60 days, so an
+# intrusion found weeks later can still be traced in the access logs.
+monitoring_loki_retention: 1440h
 
 # --- Grafana ---
 # Public hostname. Empty: Grafana is only reachable through an SSH tunnel.

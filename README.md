@@ -61,7 +61,7 @@ flowchart LR
     dl --> alloy
 
     alloy -->|remote write| prom[Prometheus<br/>15 days · 2 GB cap]
-    alloy -->|push| loki[Loki<br/>14 days]
+    alloy -->|push| loki[Loki<br/>60 days]
 
     cad[cAdvisor<br/>per-container metrics] --> prom
     bb[blackbox_exporter<br/>HTTP + TLS probes] --> prom
@@ -108,7 +108,7 @@ Everything runs in Docker with memory limits. Only Caddy is reachable from the i
 - **Lock-out protection.** The SSH role asserts that the admin user is in `AllowUsers` and validates `sshd -t` before restarting.
 - **Alloy as the only host-level collector.** Prometheus runs on an isolated Docker network and cannot reach services bound to the host's `127.0.0.1` (node_exporter, Docker engine metrics). Instead of opening ports, Alloy runs on the host network, scrapes them and pushes the samples to Prometheus via remote write. The same agent ships logs, so there is one collector instead of node scraping plus Promtail (which is end-of-life).
 - **Alerts on symptoms and trends.** Besides thresholds ("disk 85% full") there is a `predict_linear` rule that fires a day *before* the disk fills, an alert for when host metrics stop arriving at all (otherwise a dead collector would look like silence), and certificate expiry alerts. Every rule is unit-tested with `promtool test rules` in CI.
-- **Sized for a small server.** Each container has a memory limit and Go services get `GOMEMLIMIT`; cAdvisor collects only CPU, memory, network, disk I/O and OOM events; Prometheus keeps 15 days capped at 2 GB, Loki 14 days. On my 4 GB server the whole stack adds about 650 MB of used memory, a third of it Grafana.
+- **Sized for a small server.** Each container has a memory limit and Go services get `GOMEMLIMIT`; cAdvisor collects only CPU, memory, network, disk I/O and OOM events; Prometheus keeps 15 days capped at 2 GB, Loki 60 days. On my 4 GB server the whole stack adds about 650 MB of used memory, a third of it Grafana.
 - **A heartbeat for the monitoring itself.** Prometheus cannot report its own outage. An always-firing `Watchdog` alert pings an external check (e.g. Healthchecks.io) about every 5 minutes, and that service raises the alarm when the pings stop. It exists because of a real outage: after a reboot three containers stayed down for 12 days unnoticed.
 - **Config reloads run inside the container.** `docker kill --signal=HUP` makes Docker treat a container as manually stopped, so `restart: unless-stopped` skips it after the next reboot. The handlers use `docker exec ... kill -HUP 1`, and CI checks the flag.
 - **Status page stays external.** A status page on the same server goes down together with it, so public uptime checks run on an external service. blackbox_exporter covers the inside view (latency, HTTP status, certificate expiry) and feeds alerts.
