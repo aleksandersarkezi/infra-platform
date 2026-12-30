@@ -28,7 +28,9 @@ jobs:
 
       - name: Install collections
         working-directory: ansible
-        run: ansible-galaxy collection install -r requirements.yml
+        run: |
+          ansible-galaxy collection install -r requirements.yml \
+            || ansible-galaxy collection install --no-deps -r requirements-git.yml
 
       - name: yamllint
         run: yamllint --strict .
@@ -80,7 +82,9 @@ jobs:
 
       - name: Install collections
         working-directory: ansible
-        run: ansible-galaxy collection install -r requirements.yml
+        run: |
+          ansible-galaxy collection install -r requirements.yml \
+            || ansible-galaxy collection install --no-deps -r requirements-git.yml
 
       # The runner ships Docker from Microsoft's moby packages, which conflict
       # with docker-ce. A real Hetzner server starts clean.
